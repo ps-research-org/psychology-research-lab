@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Local credentials and configuration
+.env
+.env.*
+!.env.example
+.databrickscfg
+.databricks/
+
+# Local datasets and generated artifacts
+/data/*
+!/data/README.md
+outputs/
+
+# macOS
+.DS_Store
