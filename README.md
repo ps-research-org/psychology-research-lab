@@ -14,10 +14,11 @@ A workspace for psychology research projects and reproducible data pipelines.
 projects/   Individual research projects
 src/        Pipeline code and SQL
 └── sql/
-    └── ddl/
-        ├── table/  Table definitions
-        ├── view/   View definitions
-        └── udf/    User-defined function definitions
+    ├── ddl/
+    │   ├── table/  Table definitions
+    │   ├── view/   View definitions
+    │   └── udf/    User-defined function definitions
+    └── tasks/      SQL executed by job tasks
 notebooks/  Exploratory analysis and Databricks notebooks
 docs/       Research plans and technical documentation
 tests/      Tests for shared code and pipelines
