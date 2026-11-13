@@ -77,3 +77,7 @@ Offline schema checks cannot prove workspace permissions, authentication, or ser
 - https://docs.databricks.com/aws/en/dev-tools/auth/oauth-m2m
 - https://docs.databricks.com/aws/en/dev-tools/bundles/deployment-modes
 - https://docs.databricks.com/aws/en/getting-started/free-edition-limitations
+
+## Actions run titles
+
+Run titles show the intended destination (`dev`, `prod`, or PR `checks`), branch, and run number. A `prod` run still deploys and tests dev before promoting the same commit. GitHub displays the associated commit separately. Titles describe the requested destination, not a successful deployment result.
