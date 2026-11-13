@@ -1,0 +1,19 @@
+resources:
+  jobs:
+    hello_lab:
+      name: psychology-research-lab-hello
+      description: Deployment smoke test. No research data is read or written.
+      max_concurrent_runs: 1
+      timeout_seconds: 600
+      tags:
+        project: psychology-research-lab
+        environment: ${bundle.target}
+      tasks:
+        - task_key: hello_lab
+          # No cluster configuration: the notebook runs on serverless compute.
+          notebook_task:
+            notebook_path: ../notebooks/hello_lab.py
+            base_parameters:
+              environment: ${bundle.target}
+              catalog: ${var.catalog}
+              schema: ${var.schema}

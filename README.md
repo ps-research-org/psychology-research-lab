@@ -22,19 +22,14 @@ data/       Local data (excluded from Git)
 
 ## Getting started
 
-This repository is an initial project shell. No dependencies or research projects have been added yet.
+This repository includes a Databricks deployment shell and a serverless smoke-test notebook. Research pipelines have not been added yet.
+
+See [deployment setup](docs/deployment.md) for dev/prod identities, GitHub environment secrets, and first deployment. Deployment remains disabled until authentication is configured.
 
 Keep credentials, personal information, and raw research data out of Git. Document each dataset's source and permitted use within its project.
 
-## Connect to GitHub
+## GitHub and deployment
 
-Create an empty repository named `psychology-research-lab` on GitHub. Do not initialize it with a README, license, or .gitignore, since this local repository already has initial files.
+Repository: https://github.com/ps-research-org/psychology-research-lab
 
-Then, from this directory, run the following, replacing `YOUR_USERNAME`:
-
-```sh
-git remote add origin https://github.com/YOUR_USERNAME/psychology-research-lab.git
-git push -u origin main
-```
-
-Authenticate through your configured Git credential manager or GitHub-supported authentication method when prompted.
+Pull requests run offline validation. Once deployment credentials are configured, pushes to `main` deploy and smoke-test dev. Manually dispatch the same workflow to promote a commit through dev to prod.
