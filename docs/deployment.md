@@ -9,8 +9,10 @@ No credentials are stored in this repository. Remote authentication, deployment,
 
 | Target | Bundle deployment root | Job prefix | Future schema |
 |---|---|---|---|
-| dev | /Workspace/Shared/.bundle/psychology-research-lab/dev | [dev] | psychology_lab_dev |
+| dev | /Workspace/Shared/.bundle/psychology-research-lab/dev/<deploying-identity> | [dev <identity-short-name>] | psychology_lab_dev |
 | prod | /Workspace/Shared/.bundle/psychology-research-lab/prod | [prod] | psychology_lab_prod |
+
+Development mode requires identity-specific deployment paths and resource prefixes; the bundle resolves these from the authenticated service principal.
 
 Both targets share one Free Edition workspace and its quotas. These are logically separated portfolio environments, not separate security boundaries. The hello job creates no tables or schemas and has no schedule. Schemas will be provisioned when a data pipeline is added and a writable catalog has been confirmed. The catalog default is only a placeholder for that future work.
 
@@ -20,7 +22,7 @@ In your workspace: Settings → Identity and access → Service principals → M
 
 Create `psychology-lab-dev-deployer` and `psychology-lab-prod-deployer`. Grant workspace access and the ability to create/run the serverless notebook job. They need write permission on their corresponding deployment root under `/Workspace/Shared/.bundle/psychology-research-lab/`; create those folders and grant the respective identity permission to manage its own folder if default permissions do not allow it. Keep dev and prod ownership separate.
 
-For each identity, open its Secrets tab and generate an OAuth secret. Record the application/client ID and save the secret directly in the matching GitHub environment (next step). Do not paste secrets into chat or commit them. Choose an expiry and record a rotation reminder outside the repository. Use API scopes required by bundle deployment (workspace files, Jobs, and the bundle state backend); validate scoped credentials against the CLI before relying on them. The service principal's permissions still determine which resources it can access.
+For each identity, open its Secrets tab and generate an OAuth secret. Record the application/client ID and save the secret directly in the matching GitHub environment (next step). Do not paste secrets into chat or commit them. Choose an expiry and record a rotation reminder outside the repository. Select `all-apis` for the OAuth secret: the CLI requests this scope by default. This does not grant admin access; keep each service principal non-admin and restrict its resource permissions. The service principal's permissions still determine which resources it can access.
 
 The bundle uses the deploying identity as `run_as`. The identity must be permitted to run as itself. No account API is required by this workflow. OAuth workload identity federation would avoid a stored secret, but its documented policy setup uses account administration, which Free Edition does not expose; it is a future option if available in the account.
 
@@ -49,7 +51,7 @@ Expected results:
 1. Offline syntax/YAML/schema checks pass.
 2. The authenticated CLI validates and deploys dev.
 3. The hello notebook runs on serverless, validates its environment parameters, and counts ten Spark rows.
-4. In Databricks Jobs, `[dev] psychology-research-lab-hello` has a successful run.
+4. In Databricks Jobs, `[dev <identity-short-name>] psychology-research-lab-hello` has a successful run.
 
 Then dispatch again on `main` with `promote_to_prod` true. Dev must deploy and succeed before prod deploys. Both jobs check out the same triggering commit SHA, even if `main` advances during the workflow. Deployments do not delete old data or create recurring schedules.
 

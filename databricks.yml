@@ -27,9 +27,9 @@ targets:
         lock:
           enabled: true
     workspace:
-      root_path: /Workspace/Shared/.bundle/${bundle.name}/dev
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/dev/${workspace.current_user.userName}
     presets:
-      name_prefix: '[dev] '
+      name_prefix: '[dev ${workspace.current_user.short_name}] '
     variables:
       schema: psychology_lab_dev
     run_as:
