@@ -49,7 +49,7 @@ class LabelTests(unittest.TestCase):
         import yaml
         from helpers.silver_ingest import validate_contract
         root = Path(__file__).resolve().parents[1]
-        ddl = (root / 'src/sql/ddl/table/teds_d_labels.sql').read_text()
+        ddl = (root / 'src/sql/ddl/table/mappings/teds_d_labels.sql').read_text()
         contracts = []
         for layer in ('bronze', 'silver'):
             body = ddl.split("'." + layer + "_teds_d_labels') (", 1)[1].split(')', 1)[0]

@@ -12,7 +12,7 @@ The unified job runs raw Bronze first, then these labels stages. Its raw Silver 
 1. `ingest_teds_d_labels_bronze` extracts PDF/CSV mappings into `workspace.psychology_lab_dev.bronze_teds_d_labels`. All extracted fields are STRING; `_ingested_at` is an audit TIMESTAMP, matching the observation Bronze convention.
 2. `ingest_teds_d_labels_silver` calls the shared `silver_ingest.py` helper with `src/sql/tasks/ingest_teds_d_labels_silver.sql`. It converts code/page to INT and published frequency/file size to BIGINT, writing `workspace.psychology_lab_dev.silver_teds_d_labels`.
 
-Both tables are declared together in `src/sql/ddl/table/teds_d_labels.sql`. DDL deployment creates new tables before ingestion; it does not automatically run ingestion on each push. The former `teds_d_labels` table, if already deployed, is retained without further writes; query the new Silver table.
+Both tables are declared together in `src/sql/ddl/table/mappings/teds_d_labels.sql`. DDL deployment creates new tables before ingestion; it does not automatically run ingestion on each push. The former `teds_d_labels` table, if already deployed, is retained without further writes; query the new Silver table.
 
 - PDF: the pinned pypdf dependency extracts text; a TEDS-specific parser reads frequency tables, handles wrapped labels and multi-page tables, and reconciles published totals.
 - CSV: supply exactly `variable,code,label` as the header. Codes are text. This supports reviewed mappings exported from other extraction tools.
