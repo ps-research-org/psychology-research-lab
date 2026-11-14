@@ -1,6 +1,6 @@
 # Reusable CSV-to-Bronze helper
 
-`src/notebooks/helpers/bronze_ingest.py` exposes `ingest_csv_to_bronze`. It is independent of TEDS columns, years, keys, URLs, and table names. `src/notebooks/ingest_bronze.py` is the only ingestion driver. TEDS columns, keys, release, URL, and target names are declared in `resources/ingest_teds_bronze.job.yml`; there is no TEDS-specific Python wrapper.
+`src/notebooks/helpers/bronze_ingest.py` exposes `ingest_csv_to_bronze`. It is independent of TEDS columns, years, keys, URLs, and table names. This same helper notebook is also the only ingestion job entry point; its guarded `run_job` reads job parameters and calls the shared function. There is no separate driver notebook. TEDS columns, keys, release, URL, and target names are declared in `resources/ingest_teds_bronze.job.yml`; there is no TEDS-specific Python wrapper.
 
 ## Positional mapping
 
@@ -18,10 +18,12 @@ _ingested_at TIMESTAMP
 
 Source/target widths must match. Duplicate/blank headers, invalid target identifiers, misplaced provenance fields, invalid keys, or nontext Bronze types fail before writes. Pass `expected_source_columns` to pin CSV header names and order; TEDS does this. Without that optional contract, equal-width reordered source headers cannot be recognized as semantic drift. Positional loading intentionally does not infer column meaning.
 
-## Example for another dataset
+## Configuration for another dataset
+
+Point its YAML `notebook_task.notebook_path` to `../src/notebooks/helpers/bronze_ingest.py` and supply the same parameters. No dataset-specific driver notebook is required. The equivalent function call inside the notebook is:
 
 ```python
-from helpers.bronze_ingest import ingest_csv_to_bronze
+# The function is defined in this helper notebook.
 
 result = ingest_csv_to_bronze(
     spark=spark,

@@ -31,7 +31,7 @@ resources:
       tasks:
         - task_key: ingest_teds_bronze
           notebook_task:
-            notebook_path: ../src/notebooks/ingest_bronze.py
+            notebook_path: ../src/notebooks/helpers/bronze_ingest.py
             base_parameters:
               source_root: ${workspace.file_path}
               catalog: ${var.catalog}
