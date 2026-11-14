@@ -1,6 +1,6 @@
 # Reusable CSV-to-Bronze helper
 
-`src/bronze_ingest.py` exposes `ingest_csv_to_bronze`. It is independent of TEDS columns, years, keys, URLs, and table names. `notebooks/ingest_bronze.py` is the only ingestion driver. TEDS columns, keys, release, URL, and target names are declared in `resources/ingest_teds_bronze.job.yml`; there is no TEDS-specific Python wrapper.
+`src/notebooks/helpers/bronze_ingest.py` exposes `ingest_csv_to_bronze`. It is independent of TEDS columns, years, keys, URLs, and table names. `src/notebooks/ingest_bronze.py` is the only ingestion driver. TEDS columns, keys, release, URL, and target names are declared in `resources/ingest_teds_bronze.job.yml`; there is no TEDS-specific Python wrapper.
 
 ## Positional mapping
 
@@ -21,7 +21,7 @@ Source/target widths must match. Duplicate/blank headers, invalid target identif
 ## Example for another dataset
 
 ```python
-from bronze_ingest import ingest_csv_to_bronze
+from helpers.bronze_ingest import ingest_csv_to_bronze
 
 result = ingest_csv_to_bronze(
     spark=spark,

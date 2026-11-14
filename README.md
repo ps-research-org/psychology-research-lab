@@ -11,18 +11,19 @@ A workspace for psychology research projects and reproducible data pipelines.
 ## Structure
 
 ```text
-projects/   Individual research projects
-src/        Pipeline code and SQL
+projects/                 Individual research projects
+src/
+├── notebooks/            Databricks job notebooks
+│   └── helpers/          Shared Python helpers
 └── sql/
     ├── ddl/
-    │   ├── table/  Table definitions
-    │   ├── view/   View definitions
-    │   └── udf/    User-defined function definitions
-    └── tasks/      SQL executed by job tasks
-notebooks/  Exploratory analysis and Databricks notebooks
-docs/       Research plans and technical documentation
-tests/      Tests for shared code and pipelines
-data/       Local data (excluded from Git)
+    │   ├── table/        Table definitions
+    │   ├── view/         View definitions
+    │   └── udf/          User-defined function definitions
+    └── tasks/            SQL executed by job tasks
+test/                     Automated tests
+docs/                     Research and technical documentation
+data/                     Local data (excluded from Git)
 ```
 
 ## Getting started

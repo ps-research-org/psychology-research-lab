@@ -2,8 +2,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from ddl_deploy import plan, statements, apply
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/notebooks"))
+from helpers.ddl_deploy import plan, statements, apply
 
 
 def ddl(kind="TABLE", name="example"):

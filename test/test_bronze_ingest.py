@@ -3,8 +3,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from bronze_ingest import column_mapping, inspect_csv, METADATA_COLUMNS
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/notebooks"))
+from helpers.bronze_ingest import column_mapping, inspect_csv, METADATA_COLUMNS
 
 class GenericBronzeTests(unittest.TestCase):
     def test_maps_by_position_with_different_names(self):

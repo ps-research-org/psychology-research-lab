@@ -45,4 +45,4 @@ For each environment's service principal: USE CATALOG, USE SCHEMA, CREATE TABLE 
 
 Schema creation is administrative setup separate from the source DDL registry. The deployment history table is the only additional internal table created by the runner. Source data is never uploaded by this workflow because `/data/` remains ignored and the bundle respects repository ignore rules.
 
-Implementation: `src/ddl_deploy.py`, `notebooks/apply_new_ddl.py`, and `resources/apply_new_ddl.job.yml`. Local tests cover policy validation, dependencies, modification skipping, and adoption. Authenticated Databricks execution still needs verification in GitHub Actions.
+Implementation: `src/notebooks/helpers/ddl_deploy.py`, `src/notebooks/apply_new_ddl.py`, and `resources/apply_new_ddl.job.yml`. Local tests cover policy validation, dependencies, modification skipping, and adoption. Authenticated Databricks execution still needs verification in GitHub Actions.

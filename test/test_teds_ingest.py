@@ -4,10 +4,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/notebooks"))
 import json
 import yaml
-from bronze_ingest import inspect_csv, validate_location, retrieval_time, NULL_SENTINEL
+from helpers.bronze_ingest import inspect_csv, validate_location, retrieval_time, NULL_SENTINEL
 job = yaml.safe_load((Path(__file__).resolve().parents[1] / "resources/ingest_teds_bronze.job.yml").read_text())
 params = job["resources"]["jobs"]["ingest_teds_bronze"]["parameters"]
 SOURCE_COLUMNS = json.loads(next(p["default"] for p in params if p["name"] == "expected_source_columns"))

@@ -44,8 +44,8 @@ jobs:
         run: |
           databricks bundle schema > /tmp/databricks-bundle-schema.json
           python scripts/check_project.py --bundle-schema /tmp/databricks-bundle-schema.json
-          python -m unittest discover -s tests -v
-          PYTHONPATH=src python -c "from ddl_deploy import plan; print([e['path'] for e in plan('.')])"
+          python -m unittest discover -s test -v
+          PYTHONPATH=src/notebooks python -c "from helpers.ddl_deploy import plan; print([e['path'] for e in plan('.')])"
 
   deploy:
     name: Deploy and apply new DDL

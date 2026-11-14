@@ -13,8 +13,8 @@ for name, default in {
     dbutils.widgets.text(name, default)
 root = dbutils.widgets.get("source_root")
 if not root.startswith("/Workspace/"): raise ValueError("Expected deployed source root")
-sys.path.insert(0, root + "/src")
-from bronze_ingest import ingest_csv_to_bronze
+sys.path.insert(0, root + "/src/notebooks")
+from helpers.bronze_ingest import ingest_csv_to_bronze
 
 def string_list(name, optional=False):
     value = dbutils.widgets.get(name)
