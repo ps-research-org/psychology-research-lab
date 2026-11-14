@@ -56,3 +56,5 @@ The helper currently supports UTF-8, comma-delimited, headered CSVs with standar
 The previous TEDS-specific manifest table may already exist in dev from the verified first load. It is retained as historical evidence and is not dropped automatically. The generic helper records a new target-scoped receipt after reconciling existing Bronze records; it does not duplicate them or automatically migrate/delete the old manifest.
 
 See `docs/teds-ingestion.md` for permissions and running the cloud verification. Keep a single writer job per target; Delta does not enforce key uniqueness and Bronze/manifest commits are separate transactions.
+
+Shared merge statements live in `src/sql/utils/ingest_csv_bronze.sql` and `src/sql/utils/record_bronze_manifest.sql`.

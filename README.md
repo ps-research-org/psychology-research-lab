@@ -20,7 +20,8 @@ src/
     │   ├── table/        Table definitions
     │   ├── view/         View definitions
     │   └── udf/          User-defined function definitions
-    └── tasks/            SQL executed by job tasks
+    ├── tasks/            SQL executed by job tasks
+    └── utils/            Shared ingestion and manifest SQL
 test/                     Automated tests
 docs/                     Research and technical documentation
 data/                     Local data (excluded from Git)

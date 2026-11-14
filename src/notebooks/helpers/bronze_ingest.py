@@ -152,7 +152,7 @@ def ingest_csv_to_bronze(spark, root, catalog, schema, source_path, source_relea
               .withColumn("_ingestion_run_id", F.lit(run_id))
               .withColumn("_ingested_at", F.current_timestamp()))
     staged.createOrReplaceTempView("_bronze_csv_source")
-    sql_root = Path(root) / "src/sql/tasks"
+    sql_root = Path(root) / "src/sql/utils"
     merge_sql = (sql_root / "ingest_csv_bronze.sql").read_text()
     predicate = " AND ".join(f"target.`{name}` = source.`{name}`" for name in key_columns)
     spark.sql(merge_sql.replace("{{key_predicate}}", predicate), args={"bronze_table":bronze}).collect()
