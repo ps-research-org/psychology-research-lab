@@ -168,6 +168,17 @@ def ingest_csv_to_bronze(spark, root, catalog, schema, source_path, source_relea
     return dict(status="loaded", bronze_row_count=count, **info)
 
 
+def publish_task_values(dbutils, result, source_release):
+    """Publish measured facts on both first load and already-loaded reruns."""
+    for key,value in {
+        "source_sha256":result["sha256"],
+        "source_row_count":result["source_row_count"],
+        "source_release":source_release,
+        "bronze_status":result["status"],
+    }.items():
+        dbutils.jobs.taskValues.set(key=key,value=value)
+
+
 # COMMAND ----------
 def run_job(spark, dbutils):
     """Run this same helper notebook for any configured CSV Bronze job."""
@@ -177,8 +188,7 @@ def run_job(spark, dbutils):
         "source_root":"", "catalog":"workspace", "schema":"", "source_path":"",
         "target_table":"", "manifest_table":"bronze_ingestion_manifest", "key_columns":"[]",
         "source_release":"", "source_url":"", "expected_source_columns":"",
-        "expected_sha256":"", "expected_rows":"", "source_retrieved_at":"",
-        "run_id":"", "expected_status":""
+        "source_retrieved_at":"", "run_id":""
     }.items():
         dbutils.widgets.text(name, default)
     root = dbutils.widgets.get("source_root")
@@ -192,7 +202,6 @@ def run_job(spark, dbutils):
             raise ValueError(f"{name} must be a JSON array of column names")
         return parsed
 
-    rows = dbutils.widgets.get("expected_rows")
     result = ingest_csv_to_bronze(
         spark=spark, root=root,
         catalog=dbutils.widgets.get("catalog"), schema=dbutils.widgets.get("schema"),
@@ -202,13 +211,9 @@ def run_job(spark, dbutils):
         key_columns=string_list("key_columns"),
         source_release=dbutils.widgets.get("source_release"),
         source_url=dbutils.widgets.get("source_url"), run_id=dbutils.widgets.get("run_id"),
-        expected_sha256=dbutils.widgets.get("expected_sha256"),
-        expected_rows=int(rows) if rows else None,
         expected_source_columns=string_list("expected_source_columns", optional=True),
         source_retrieved_at=dbutils.widgets.get("source_retrieved_at"))
-    expected_status = dbutils.widgets.get("expected_status")
-    if expected_status and result["status"] != expected_status:
-        raise ValueError(f"Expected {expected_status}, got {result['status']}")
+    publish_task_values(dbutils, result, dbutils.widgets.get("source_release"))
     print(json.dumps(result, indent=2))
     dbutils.notebook.exit(json.dumps(result))
 

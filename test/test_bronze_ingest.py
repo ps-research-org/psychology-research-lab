@@ -4,9 +4,17 @@ import tempfile
 import unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/notebooks"))
-from helpers.bronze_ingest import column_mapping, inspect_csv, METADATA_COLUMNS
+from helpers.bronze_ingest import column_mapping, inspect_csv, publish_task_values, METADATA_COLUMNS
 
 class GenericBronzeTests(unittest.TestCase):
+    def test_publish_measurements_on_load_and_skip(self):
+        from unittest.mock import MagicMock
+        for status in ["loaded","skipped_already_loaded"]:
+            dbutils=MagicMock()
+            publish_task_values(dbutils,{"sha256":"a"*64,"source_row_count":12,"status":status},"release-v1")
+            values={call.kwargs["key"]:call.kwargs["value"] for call in dbutils.jobs.taskValues.set.call_args_list}
+            self.assertEqual(values,{"source_sha256":"a"*64,"source_row_count":12,"source_release":"release-v1","bronze_status":status})
+
     def test_maps_by_position_with_different_names(self):
         self.assertEqual(column_mapping(["csv_B","csv_A"], ["first","second"]+METADATA_COLUMNS,["first"]),
                          [("csv_B","first"),("csv_A","second")])

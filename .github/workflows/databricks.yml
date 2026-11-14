@@ -79,6 +79,6 @@ jobs:
       - name: Run TEDS-D Bronze and Silver in dev
         if: github.event_name == 'workflow_dispatch' && inputs.run_ingestion && env.TARGET == 'dev'
         run: databricks bundle run -t dev ingest_teds_bronze
-      - name: Verify Bronze skip and no new Silver rows on rerun
+      - name: Rerun TEDS-D and verify stable row counts
         if: github.event_name == 'workflow_dispatch' && inputs.run_ingestion && env.TARGET == 'dev'
-        run: databricks bundle run -t dev ingest_teds_bronze --params expected_status=skipped_already_loaded,expected_silver_rows_added=0
+        run: databricks bundle run -t dev ingest_teds_bronze

@@ -38,8 +38,6 @@ result = ingest_csv_to_bronze(
     run_id=job_run_id,
     source_url="https://example.org/dataset",
     expected_source_columns=["subject", "score"],
-    expected_sha256=verified_csv_checksum,
-    expected_rows=expected_record_count,
 )
 ```
 
@@ -47,7 +45,7 @@ The example destination starts with `participant_id STRING, response STRING` fol
 
 ## Checks and manifest
 
-Shared behavior includes streaming SHA-256/size calculation, optional expected checksum and row count, strict CSV structure validation, environment Volume boundaries, all-STRING reads, missing/duplicate configured keys, original source codes, insert-only merge retries, committed-count verification, and manifest receipts. An expected checksum is optional to the generic API, but should be supplied whenever a verified source checksum is available. It is mandatory in the TEDS job's default configuration.
+Shared behavior includes streaming SHA-256/size calculation, optional expected checksum and row count, strict CSV structure validation, environment Volume boundaries, all-STRING reads, missing/duplicate configured keys, original source codes, insert-only merge retries, committed-count verification, and manifest receipts. The lower-level Python API retains optional independently verified checksum/count checks for programmatic use and tests. Normal job runs do not expose or require them. Bronze calculates the actual checksum/count and publishes source_sha256, source_row_count, source_release, and bronze_status with taskValues.set, including on skipped reruns. Silver receives these automatically through dynamic task references.
 
 The shared `bronze_ingestion_manifest` scopes receipts by **fully qualified target table, file checksum, and release**. This allows separate destinations to ingest the same file without incorrectly skipping each other. New checksums retain separate source versions in Bronze. A completed receipt with matching counts skips data writes; a missing receipt after an earlier Bronze commit safely merges existing keys and records success.
 

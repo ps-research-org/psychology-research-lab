@@ -2,13 +2,13 @@
 
 ## Scope and execution
 
-The job loads a manually uploaded TEDS-D 2024 PUF v1.0 CSV into Bronze. It does not download from SAMHSA, upload local records, or download source files; Silver transformation is a dependent task in the same job. Acquisition automation remains future work.
+The job loads a manually uploaded TEDS-D 2024 PUF v1.0 CSV into Bronze. It does not download from SAMHSA or upload local records; Silver transformation is a dependent task in the same job. Acquisition automation remains future work.
 
 Default dev source: `/Volumes/workspace/psychology_lab_dev/landing/teds/discharges/2024/tedsd_puf_2024.csv`.
 
 Pushes deploy the job and manifest DDL without loading data. Manually dispatch **Databricks CI and deployment** on the feature branch with **run_ingestion** checked to load dev, then immediately rerun expecting `skipped_already_loaded`. Alternatively run the deployed `psychology-research-lab-ingest-teds` job in Databricks Jobs. There is no schedule or automatic prod ingestion.
 
-Defaults match the reviewed local release: 1,284,867 records and SHA-256 `5a3de7d547c64c50aecb88d440b2e4b9ed7d7fcf78c6bcfd1b49edb110ca3232`. Parameters can select an explicit file/release/checksum/expected count. The input must stay in the target environment's Volume and remain immutable during execution.
+The Run now form exposes only source_path, source_release, and optional source_retrieved_at, with defaults for the uploaded release. Operators do not enter checksums or expected counts. Bronze measures both from the actual CSV and passes them to Silver as Databricks task values. The input must stay in the target environment's Volume and remain immutable during execution. A computed checksum identifies content and detects changes; it is not proof of publisher authenticity without an independently trusted reference.
 
 ## Provenance
 
@@ -18,7 +18,7 @@ The TEDS job configures the shared `src/notebooks/helpers/bronze_ingest.py` note
 
 ## Validation and retry behavior
 
-A strict Python CSV scan checks header order, field counts, quoting, nonempty data, expected row count, and the reserved null marker. Original bytes are checksummed before inspection and checked again before writing. Spark reads all source columns as STRING, with inference disabled and explicit quote, escape, whitespace, null, and empty-value options. The original file preserves byte-level details that CSV decoding cannot retain.
+A strict Python CSV scan checks header order, field counts, quoting, nonempty data, and the reserved null marker. It measures the source row count for downstream reconciliation. Original bytes are checksummed before inspection and checked again before writing. Spark reads all source columns as STRING, with inference disabled and explicit quote, escape, whitespace, null, and empty-value options. The original file preserves byte-level details that CSV decoding cannot retain.
 
 The job rejects a mismatched existing Bronze schema, missing/duplicate (DISYR, CASEID) identities, or disagreement between the Python and Spark row counts. Research codes, including -9, stay unchanged; domain validation is a later task. Labels are not substituted for source values.
 

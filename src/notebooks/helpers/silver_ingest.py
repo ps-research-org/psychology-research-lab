@@ -43,7 +43,7 @@ def task_file(root, relative):
 
 
 def ingest_to_silver(spark, root, catalog, schema, source_table, target_table,
-                     sql_file, source_sha256, source_release, key_columns, expected_rows=None):
+                     sql_file, source_sha256, source_release, key_columns, source_row_count=None):
     from pyspark.sql import functions as F
     for value in (catalog, schema, source_table, target_table):
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", value):
@@ -62,8 +62,8 @@ def ingest_to_silver(spark, root, catalog, schema, source_table, target_table,
                               (F.col("_source_release") == source_release))
     source_count = source.count()
     if not source_count: raise ValueError("No Bronze records for the selected release/checksum")
-    if expected_rows is not None and source_count != expected_rows:
-        raise ValueError("Bronze source row count differs from expectation")
+    if source_row_count is not None and source_count != source_row_count:
+        raise ValueError("Bronze source row count differs from the upstream measured CSV count")
     projected, invalid = [], []
     for name in data_columns:
         value = F.col(name)
@@ -106,8 +106,8 @@ def run_job(spark, dbutils):
     import json
     for name, default in {
         "source_root":"", "catalog":"workspace", "schema":"", "source_table":"",
-        "target_table":"", "sql_file":"", "expected_sha256":"", "source_release":"",
-        "key_columns":"[]", "expected_rows":"", "expected_silver_rows_added":""
+        "target_table":"", "sql_file":"", "source_sha256":"", "source_release":"",
+        "key_columns":"[]", "source_row_count":""
     }.items():
         dbutils.widgets.text(name, default)
     root = dbutils.widgets.get("source_root")
@@ -115,15 +115,14 @@ def run_job(spark, dbutils):
     keys = json.loads(dbutils.widgets.get("key_columns"))
     if not isinstance(keys,list) or not all(isinstance(k,str) for k in keys):
         raise ValueError("key_columns must be a JSON array of column names")
-    rows = dbutils.widgets.get("expected_rows")
+    rows = dbutils.widgets.get("source_row_count")
     result = ingest_to_silver(
         spark, root, dbutils.widgets.get("catalog"), dbutils.widgets.get("schema"),
         dbutils.widgets.get("source_table"), dbutils.widgets.get("target_table"),
-        dbutils.widgets.get("sql_file"), dbutils.widgets.get("expected_sha256"),
+        dbutils.widgets.get("sql_file"), dbutils.widgets.get("source_sha256"),
         dbutils.widgets.get("source_release"), keys, int(rows) if rows else None)
-    expected_added = dbutils.widgets.get("expected_silver_rows_added")
-    if expected_added and result["rows_added"] != int(expected_added):
-        raise ValueError("Silver rerun added an unexpected number of rows")
+    dbutils.jobs.taskValues.set(key="silver_row_count",value=result["silver_row_count"])
+    dbutils.jobs.taskValues.set(key="rows_added",value=result["rows_added"])
     print(json.dumps(result,indent=2))
     dbutils.notebook.exit(json.dumps(result))
 

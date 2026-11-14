@@ -47,6 +47,10 @@ class SilverTests(unittest.TestCase):
         job=yaml.safe_load((root/"resources/ingest_teds.job.yml").read_text())["resources"]["jobs"]["ingest_teds_bronze"]
         tasks={t["task_key"]:t for t in job["tasks"]}
         self.assertEqual(tasks["ingest_teds_d_silver"]["depends_on"],[{"task_key":"ingest_teds_d_bronze"}])
-        self.assertNotIn("target_table",{p["name"] for p in job["parameters"]})
+        self.assertEqual({p["name"] for p in job["parameters"]},
+                         {"source_path","source_release","source_retrieved_at"})
+        settings=tasks["ingest_teds_d_silver"]["notebook_task"]["base_parameters"]
+        self.assertEqual(settings["source_sha256"],"{{tasks.ingest_teds_d_bronze.values.source_sha256}}")
+        self.assertEqual(settings["source_row_count"],"{{tasks.ingest_teds_d_bronze.values.source_row_count}}")
 
 if __name__ == "__main__":unittest.main()
