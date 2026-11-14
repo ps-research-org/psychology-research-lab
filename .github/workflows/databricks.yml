@@ -13,6 +13,14 @@ on:
         description: Run TEDS-D Bronze and Silver in dev and verify safe reruns
         type: boolean
         default: false
+      run_label_ingestion:
+        description: Run TEDS-D PDF/CSV labels ingestion in dev and verify reruns
+        type: boolean
+        default: false
+      run_label_ai_review:
+        description: Run optional Databricks AI document parsing in dev for review
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -82,3 +90,11 @@ jobs:
       - name: Rerun TEDS-D and verify stable row counts
         if: github.event_name == 'workflow_dispatch' && inputs.run_ingestion && env.TARGET == 'dev'
         run: databricks bundle run -t dev ingest_teds_bronze
+      - name: Ingest TEDS-D labels and verify rerun
+        if: github.event_name == 'workflow_dispatch' && inputs.run_label_ingestion && env.TARGET == 'dev'
+        run: |
+          databricks bundle run -t dev ingest_teds_labels
+          databricks bundle run -t dev ingest_teds_labels
+      - name: Parse TEDS-D codebook with AI for review
+        if: github.event_name == 'workflow_dispatch' && inputs.run_label_ai_review && env.TARGET == 'dev'
+        run: databricks bundle run -t dev ingest_teds_labels_ai_review

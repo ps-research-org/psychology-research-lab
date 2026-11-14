@@ -4,7 +4,7 @@
 
 The job loads a manually uploaded TEDS-D 2024 PUF v1.0 CSVs from one directory into Bronze. It does not download from SAMHSA or upload local records; Silver transformation is a dependent task in the same job. Acquisition automation remains future work.
 
-Default dev source: `/Volumes/workspace/psychology_lab_dev/landing/teds/discharges/2024/`.
+Default dev source: `/Volumes/workspace/psychology_lab_dev/landing/TEDS/raw/2024/`.
 
 Pushes deploy the job and manifest DDL without loading data. Manually dispatch **Databricks CI and deployment** on the feature branch with **run_ingestion** checked to load dev, then immediately rerun expecting `skipped_already_loaded`. Alternatively run the deployed `psychology-research-lab-ingest-teds` job in Databricks Jobs. There is no schedule or automatic prod ingestion.
 

@@ -40,3 +40,5 @@ Keep credentials, personal information, and raw research data out of Git. Docume
 Repository: https://github.com/ps-research-org/psychology-research-lab
 
 Pull requests run offline validation. Branch pushes deploy dev; merges/pushes to `main` deploy prod. New table, view, and UDF DDL files are applied once per environment. See [create-only DDL deployment](docs/ddl-deployment.md).
+
+See [dataset file layout](docs/data-layout.md) for the shared `raw/` and `labels/` convention.

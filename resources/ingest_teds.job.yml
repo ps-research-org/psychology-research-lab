@@ -8,7 +8,7 @@ resources:
       timeout_seconds: 1800
       parameters:
         - name: source_directory
-          default: /Volumes/${var.catalog}/${var.schema}/landing/teds/discharges/2024/
+          default: /Volumes/${var.catalog}/${var.schema}/landing/TEDS/raw/2024/
         - name: source_release
           default: teds-d-2024-puf-v1.0
         - name: source_retrieved_at
@@ -47,3 +47,44 @@ resources:
               batch_table: bronze_ingestion_batches
               batch_id: '{{tasks.ingest_teds_d_bronze.values.batch_id}}'
               source_release: '{{tasks.ingest_teds_d_bronze.values.source_release}}'
+
+    ingest_teds_labels:
+      name: psychology-research-lab-ingest-teds-labels
+      description: Validate PDF codebook tables or CSV label mappings and publish TEDS-D labels.
+      max_concurrent_runs: 1
+      timeout_seconds: 1800
+      parameters:
+        - name: source_directory
+          default: /Volumes/${var.catalog}/${var.schema}/landing/TEDS/labels/2024/
+        - name: source_release
+          default: teds-d-2024-puf-v1.0
+      tasks:
+        - task_key: ingest_teds_d_labels
+          notebook_task:
+            notebook_path: ../src/notebooks/helpers/labels_ingest.py
+            base_parameters:
+              catalog: ${var.catalog}
+              schema: ${var.schema}
+              source_directory: '{{job.parameters.source_directory}}'
+              source_release: '{{job.parameters.source_release}}'
+              run_id: '{{job.run_id}}'
+    ingest_teds_labels_ai_review:
+      name: psychology-research-lab-teds-labels-ai-review
+      description: Optional AI parsing; save structured document output for review without publishing labels.
+      max_concurrent_runs: 1
+      timeout_seconds: 1800
+      parameters:
+        - name: source_directory
+          default: /Volumes/${var.catalog}/${var.schema}/landing/TEDS/labels/2024/
+        - name: source_release
+          default: teds-d-2024-puf-v1.0
+      tasks:
+        - task_key: parse_teds_d_codebook_for_review
+          notebook_task:
+            notebook_path: ../src/notebooks/helpers/labels_ai_parse.py
+            base_parameters:
+              catalog: ${var.catalog}
+              schema: ${var.schema}
+              source_directory: '{{job.parameters.source_directory}}'
+              source_release: '{{job.parameters.source_release}}'
+              run_id: '{{job.run_id}}'
