@@ -1,8 +1,9 @@
 resources:
   jobs:
+    # Stable bundle resource key preserves the existing Databricks job ID/history.
     ingest_teds_bronze:
-      name: psychology-research-lab-ingest-teds-bronze
-      description: Ingest a manually landed TEDS-D 2024 CSV, record provenance, and skip completed file reruns.
+      name: psychology-research-lab-ingest-teds
+      description: TEDS ingestion workflow; TEDS-D Bronze loading is implemented, with Silver transformation planned.
       max_concurrent_runs: 1
       timeout_seconds: 1800
       parameters:
@@ -29,7 +30,7 @@ resources:
         - name: source_url
           default: 'https://www.samhsa.gov/data/data-we-collect/teds-treatment-episode-data-set/datafiles'
       tasks:
-        - task_key: ingest_teds_bronze
+        - task_key: ingest_teds_d_bronze
           notebook_task:
             notebook_path: ../src/notebooks/helpers/bronze_ingest.py
             base_parameters:
@@ -48,3 +49,6 @@ resources:
               key_columns: '{{job.parameters.key_columns}}'
               expected_source_columns: '{{job.parameters.expected_source_columns}}'
               source_url: '{{job.parameters.source_url}}'
+      # Planned next task: ingest_teds_d_silver
+      # depends_on: [{task_key: ingest_teds_d_bronze}]
+      # The future Silver helper will execute a TEDS-D-specific SQL task file.
