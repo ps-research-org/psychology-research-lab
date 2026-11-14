@@ -14,7 +14,7 @@ Defaults match the reviewed local release: 1,284,867 records and SHA-256 `5a3de7
 
 `bronze_ingestion_manifest` records the fully qualified target table plus release, official landing-page URL, source path, SHA-256, byte size, source/output counts, job run ID, and receipt time. The URL is not a claimed automated download endpoint. Supply optional `source_retrieved_at` as a timezone-qualified ISO timestamp if the original download time is known. Otherwise it stays NULL; receipt time is not retrieval time. Raw datasets remain ignored by Git.
 
-The TEDS wrapper delegates to [the reusable Bronze helper](bronze-ingestion-helper.md); columns map to the deployed DDL order by position.
+The TEDS job configures the shared `notebooks/ingest_bronze.py` driver, which delegates to [the reusable Bronze helper](bronze-ingestion-helper.md); columns map to the deployed DDL order by position.
 
 ## Validation and retry behavior
 

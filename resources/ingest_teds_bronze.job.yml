@@ -18,10 +18,20 @@ resources:
           default: ''
         - name: expected_status
           default: ''
+        - name: target_table
+          default: 'bronze_teds_d'
+        - name: manifest_table
+          default: 'bronze_ingestion_manifest'
+        - name: key_columns
+          default: '["DISYR", "CASEID"]'
+        - name: expected_source_columns
+          default: '["DISYR", "CASEID", "STFIPS", "EDUC", "MARSTAT", "SERVICES", "DETCRIM", "LOS", "PSOURCE", "NOPRIOR", "ARRESTS", "EMPLOY", "METHUSE", "PSYPROB", "PREG", "SEX", "VET", "LIVARAG", "DAYWAIT", "SERVICES_D", "REASON", "EMPLOY_D", "LIVARAG_D", "ARRESTS_D", "DSMCRIT", "AGE", "RACE", "ETHNIC", "DETNLF", "DETNLF_D", "PRIMINC", "SUB1", "SUB2", "SUB3", "SUB1_D", "SUB2_D", "SUB3_D", "ROUTE1", "ROUTE2", "ROUTE3", "FREQ1", "FREQ2", "FREQ3", "FREQ1_D", "FREQ2_D", "FREQ3_D", "FRSTUSE1", "FRSTUSE2", "FRSTUSE3", "HLTHINS", "PRIMPAY", "FREQ_ATND_SELF_HELP", "FREQ_ATND_SELF_HELP_D", "ALCFLG", "COKEFLG", "MARFLG", "HERFLG", "METHFLG", "OPSYNFLG", "PCPFLG", "HALLFLG", "MTHAMFLG", "AMPHFLG", "STIMFLG", "BENZFLG", "TRNQFLG", "BARBFLG", "SEDHPFLG", "INHFLG", "OTCFLG", "OTHERFLG", "DIVISION", "REGION", "IDU", "ALCDRUG", "CBSA2020"]'
+        - name: source_url
+          default: 'https://www.samhsa.gov/data/data-we-collect/teds-treatment-episode-data-set/datafiles'
       tasks:
         - task_key: ingest_teds_bronze
           notebook_task:
-            notebook_path: ../notebooks/ingest_teds_bronze.py
+            notebook_path: ../notebooks/ingest_bronze.py
             base_parameters:
               source_root: ${workspace.file_path}
               catalog: ${var.catalog}
@@ -33,3 +43,8 @@ resources:
               source_retrieved_at: '{{job.parameters.source_retrieved_at}}'
               run_id: '{{job.run_id}}'
               expected_status: '{{job.parameters.expected_status}}'
+              target_table: '{{job.parameters.target_table}}'
+              manifest_table: '{{job.parameters.manifest_table}}'
+              key_columns: '{{job.parameters.key_columns}}'
+              expected_source_columns: '{{job.parameters.expected_source_columns}}'
+              source_url: '{{job.parameters.source_url}}'

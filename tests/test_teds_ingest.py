@@ -5,8 +5,12 @@ import tempfile
 import unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from teds_contract import SOURCE_COLUMNS
-from teds_ingest import inspect_csv, validate_location, retrieval_time, NULL_SENTINEL
+import json
+import yaml
+from bronze_ingest import inspect_csv, validate_location, retrieval_time, NULL_SENTINEL
+job = yaml.safe_load((Path(__file__).resolve().parents[1] / "resources/ingest_teds_bronze.job.yml").read_text())
+params = job["resources"]["jobs"]["ingest_teds_bronze"]["parameters"]
+SOURCE_COLUMNS = json.loads(next(p["default"] for p in params if p["name"] == "expected_source_columns"))
 
 class SourceInspectionTests(unittest.TestCase):
     def write(self, directory, header=None, rows=None):
@@ -35,7 +39,7 @@ class SourceInspectionTests(unittest.TestCase):
     def test_header_order_and_width(self):
         with tempfile.TemporaryDirectory() as d:
             path=self.write(d,header=list(reversed(SOURCE_COLUMNS)))
-            with self.assertRaisesRegex(ValueError,"header"):inspect_csv(path)
+            with self.assertRaisesRegex(ValueError,"header"):inspect_csv(path, expected_source_columns=SOURCE_COLUMNS)
             path=self.write(d,rows=[["x"]*75])
             with self.assertRaisesRegex(ValueError,"field count"):inspect_csv(path)
 

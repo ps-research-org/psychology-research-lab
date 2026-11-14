@@ -1,6 +1,6 @@
 # Reusable CSV-to-Bronze helper
 
-`src/bronze_ingest.py` exposes `ingest_csv_to_bronze`. It is independent of TEDS columns, years, keys, URLs, and table names. `src/teds_ingest.py` now only supplies the TEDS contract and job-specific settings.
+`src/bronze_ingest.py` exposes `ingest_csv_to_bronze`. It is independent of TEDS columns, years, keys, URLs, and table names. `notebooks/ingest_bronze.py` is the only ingestion driver. TEDS columns, keys, release, URL, and target names are declared in `resources/ingest_teds_bronze.job.yml`; there is no TEDS-specific Python wrapper.
 
 ## Positional mapping
 
