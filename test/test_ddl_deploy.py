@@ -28,6 +28,44 @@ class PlanTests(unittest.TestCase):
             self.assertEqual(set(names), {"a","z","t"})
             self.assertLess(names.index("z"), names.index("a"))
 
+    def test_multiple_creates_preserve_file_order(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.write(root,"table","combined",ddl("TABLE","bronze")+"\n"+ddl("TABLE","silver"))
+            entries=plan(root)
+            self.assertEqual([e["name"] for e in entries],["bronze","silver"])
+            self.assertEqual(entries[0]["path"],entries[1]["path"])
+
+    def test_partial_file_retry_applies_remaining_object(self):
+        from types import SimpleNamespace
+        class Result:
+            def __init__(self,rows=()): self.rows=rows
+            def collect(self): return self.rows
+        class Spark:
+            def __init__(self):
+                self.catalog=self; self.receipts=[]; self.created=set(); self.fail=True
+            def tableExists(self,name): return name.rsplit(".",1)[-1] in self.created
+            def sql(self,sql,args=None):
+                if sql.startswith("SELECT file_path"): return Result(self.receipts)
+                if sql.startswith("CREATE TABLE IF NOT EXISTS IDENTIFIER"):
+                    if "'.second'" in sql and self.fail:
+                        self.fail=False
+                        raise RuntimeError("Simulated second-object failure")
+                    self.created.add("first" if "'.first'" in sql else "second")
+                if sql.startswith("INSERT INTO"):
+                    self.receipts.append(SimpleNamespace(file_path=args["path"],file_sha256=args["checksum"],
+                                                        object_kind=args["kind"],object_name=args["name"]))
+                return Result()
+        with tempfile.TemporaryDirectory() as root:
+            self.write(root,"table","combined",ddl("TABLE","first")+"\n"+ddl("TABLE","second"))
+            spark=Spark()
+            with self.assertRaisesRegex(RuntimeError,"second-object"):
+                apply(spark,root,"workspace","dev","abc")
+            self.assertEqual(len(spark.receipts),1)
+            result=apply(spark,root,"workspace","dev","abc")
+            self.assertEqual([r["status"] for r in result],["skipped_applied","created"])
+            self.assertEqual(spark.created,{"first","second"})
+            self.assertEqual(len(spark.receipts),2)
+
     def test_reject_destructive_multi_statement_and_wrong_target(self):
         for sql in [ddl()+"DROP TABLE x;", ddl().replace("CREATE TABLE IF NOT EXISTS","CREATE OR REPLACE TABLE"),
                     ddl().replace(":schema", "'prod'"), "DROP TABLE x;", ddl("VIEW")]:
@@ -60,6 +98,8 @@ class PlanTests(unittest.TestCase):
         class Row:
             file_path="src/sql/ddl/table/old.sql"
             file_sha256="old-hash"
+            object_kind="TABLE"
+            object_name="old"
         class Catalog:
             def tableExists(self,name): return name.endswith(".existing")
             def functionExists(self,name): return False

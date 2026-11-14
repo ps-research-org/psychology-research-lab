@@ -56,34 +56,38 @@ def statements(sql):
 
 def plan(root):
     root = Path(root)
-    entries = {}
+    files = {}
     objects = set()
     for folder, kind in KINDS.items():
         for path in sorted((root / "src/sql/ddl" / folder).rglob("*.sql")):
             relative = path.relative_to(root).as_posix()
             sql = path.read_text()
             parts = statements(sql)
-            match = TARGET.match(parts[0]) if len(parts) == 1 else None
-            if not match or match[1].upper() != kind:
-                raise ValueError(f"{relative}: require one CREATE {kind} IF NOT EXISTS IDENTIFIER(:catalog || '.' || :schema || '.name') statement")
-            name = match[2]
-            namespace = "function" if kind == "FUNCTION" else "relation"
-            key = (namespace, name.lower())
-            if key in objects: raise ValueError(f"Duplicate target object: {name}")
-            if name.lower() == "_ddl_deployment_history": raise ValueError("Reserved deployment history name")
-            objects.add(key)
+            if not parts: raise ValueError(f"Empty DDL file: {relative}")
             dependencies = re.findall(r"^--\s*depends-on:\s*(\S+)\s*$", sql, re.M)
-            entries[relative] = dict(path=relative, kind=kind, name=name, sql=sql,
-                                     sha256=hashlib.sha256(sql.encode()).hexdigest(), dependencies=dependencies)
+            entries = []
+            for statement in parts:
+                match = TARGET.match(statement)
+                if not match or match[1].upper() != kind:
+                    raise ValueError(f"{relative}: every statement must be CREATE {kind} IF NOT EXISTS IDENTIFIER(:catalog || '.' || :schema || '.name')")
+                name = match[2]
+                namespace = "function" if kind == "FUNCTION" else "relation"
+                key = (namespace, name.lower())
+                if key in objects: raise ValueError(f"Duplicate target object: {name}")
+                if name.lower() == "_ddl_deployment_history": raise ValueError("Reserved deployment history name")
+                objects.add(key)
+                entries.append(dict(path=relative, kind=kind, name=name, sql=statement,
+                                    sha256=hashlib.sha256(sql.encode()).hexdigest()))
+            files[relative] = dict(entries=entries, dependencies=dependencies)
     ordered, visiting, visited = [], set(), set()
     def visit(path):
         if path in visited: return
-        if path not in entries: raise ValueError(f"Missing DDL dependency: {path}")
+        if path not in files: raise ValueError(f"Missing DDL dependency: {path}")
         if path in visiting: raise ValueError(f"Cyclic DDL dependency: {path}")
         visiting.add(path)
-        for dep in entries[path]["dependencies"]: visit(dep)
-        visiting.remove(path); visited.add(path); ordered.append(entries[path])
-    for path in entries: visit(path)
+        for dep in files[path]["dependencies"]: visit(dep)
+        visiting.remove(path); visited.add(path); ordered.extend(files[path]["entries"])
+    for path in files: visit(path)
     return ordered
 
 
@@ -99,12 +103,14 @@ def apply(spark, root, catalog, schema, commit):
         file_path STRING, file_sha256 STRING, object_kind STRING, object_name STRING,
         commit_sha STRING, status STRING, recorded_at TIMESTAMP
     ) USING DELTA""")
-    applied = {r.file_path: r.file_sha256 for r in spark.sql(f"SELECT file_path, file_sha256 FROM {history}").collect()}
+    applied = {(r.file_path, r.object_kind, r.object_name.lower()): r.file_sha256
+               for r in spark.sql(f"SELECT file_path, file_sha256, object_kind, object_name FROM {history}").collect()}
     result = []
     for entry in entries:
-        if entry["path"] in applied:
-            status = "skipped_modified" if applied[entry["path"]] != entry["sha256"] else "skipped_applied"
-            result.append(dict(path=entry["path"], status=status))
+        receipt_key = (entry["path"], entry["kind"], entry["name"].lower())
+        if receipt_key in applied:
+            status = "skipped_modified" if applied[receipt_key] != entry["sha256"] else "skipped_applied"
+            result.append(dict(path=entry["path"], name=entry["name"], status=status))
             continue
         full_name = f"{catalog}.{schema}.{entry['name']}"
         exists = (spark.catalog.functionExists(full_name) if entry["kind"] == "FUNCTION"
@@ -117,5 +123,6 @@ def apply(spark, root, catalog, schema, commit):
             (:path, :checksum, :kind, :name, :commit, :status, current_timestamp())""",
             args={"path":entry["path"], "checksum":entry["sha256"], "kind":entry["kind"],
                   "name":entry["name"], "commit":commit, "status":status})
-        result.append(dict(path=entry["path"], status=status))
+        applied[receipt_key] = entry["sha256"]
+        result.append(dict(path=entry["path"], name=entry["name"], status=status))
     return result

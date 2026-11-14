@@ -2,8 +2,8 @@
 
 | Layer | DDL | Source column types |
 |---|---|---|
-| Bronze | `src/sql/ddl/table/bronze_teds_d.sql` | All 76 source fields are STRING (unbounded Databricks text) |
-| Silver | `src/sql/ddl/table/silver_teds_d.sql` | CASEID is BIGINT; the other 75 source fields are INT |
+| Bronze | `src/sql/ddl/table/teds_d.sql` | All 76 source fields are STRING (unbounded Databricks text) |
+| Silver | `src/sql/ddl/table/teds_d.sql` | CASEID is BIGINT; the other 75 source fields are INT |
 
 Both are managed Delta tables with identical source column names/order and five provenance columns. Provenance fields remain STRING, except `_ingested_at`, which is TIMESTAMP in both layers. Silver carries the original ingestion metadata forward; it does not replace the original ingestion timestamp with the transformation time.
 
@@ -17,11 +17,14 @@ Alternatively, execute one SQL file at a time from a Python notebook:
 from pathlib import Path
 
 # Point to the SQL file in your checked-out/deployed workspace source tree.
-ddl = Path("<path-to-source>/src/sql/ddl/table/bronze_teds_d.sql").read_text()
-spark.sql(ddl, args={"catalog": "<existing-catalog>", "schema": "psychology_lab_dev"})
+# The file contains both CREATE statements; execute them individually.
+ddl = Path("<path-to-source>/src/sql/ddl/table/teds_d.sql").read_text()
+from helpers.ddl_deploy import statements  # Add src/notebooks to sys.path first.
+for statement in statements(ddl):
+    spark.sql(statement, args={"catalog": "<existing-catalog>", "schema": "psychology_lab_dev"})
 ```
 
-Repeat with `silver_teds_d.sql` to create the typed destination. Neither DDL has been executed in Databricks or wired into a job. They do not create schemas, volumes, permissions, or load records.
+The combined `teds_d.sql` creates Bronze first, then Silver. Neither DDL has been executed in Databricks or wired into a job. They do not create schemas, volumes, permissions, or load records.
 
 ## Bronze loading contract
 
