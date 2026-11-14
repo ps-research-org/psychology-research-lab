@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 p = argparse.ArgumentParser()
 p.add_argument("--bundle-schema", required=True, type=Path)
 a = p.parse_args()
-for directory in ("src", "scripts", "notebooks", "tests"):
+for directory in ("src", "scripts", "test"):
     for path in (ROOT / directory).rglob("*.py"):
         ast.parse(path.read_text(), filename=str(path))
 bundle = yaml.safe_load((ROOT / "databricks.yml").read_text())
@@ -24,6 +24,15 @@ for pattern in bundle.get("include", []):
             if existing.keys() & resources.keys():
                 raise ValueError("Duplicate bundle resource key")
             existing.update(resources)
+        # Notebook paths resolve relative to the declaring resource YAML file.
+        for job in part.get("resources", {}).get("jobs", {}).values():
+            for task in job.get("tasks", []):
+                notebook = task.get("notebook_task", {}).get("notebook_path")
+                if notebook and not (path.parent / notebook).is_file():
+                    raise ValueError(f"Missing notebook referenced by {path}: {notebook}")
+                sql_file = task.get("notebook_task", {}).get("base_parameters", {}).get("sql_file")
+                if sql_file and not (ROOT / sql_file).is_file():
+                    raise ValueError(f"Missing SQL task referenced by {path}: {sql_file}")
 # The official schema contains Unicode \p{L}/\p{N} patterns unsupported by
 # Python's standard re module. Use regex for those patterns without altering them.
 def unicode_pattern(validator, pattern, instance, schema):

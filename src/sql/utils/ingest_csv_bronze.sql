@@ -1,0 +1,7 @@
+-- The notebook registers the validated all-STRING source plus provenance.
+-- Merge makes retries after a successful data write safe even if manifest recording failed.
+MERGE INTO IDENTIFIER(:bronze_table) AS target
+USING _bronze_csv_source AS source
+ON target._source_sha256 = source._source_sha256
+  AND {{key_predicate}}
+WHEN NOT MATCHED THEN INSERT *;

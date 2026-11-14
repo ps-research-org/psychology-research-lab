@@ -11,18 +11,20 @@ A workspace for psychology research projects and reproducible data pipelines.
 ## Structure
 
 ```text
-projects/   Individual research projects
-src/        Pipeline code and SQL
+projects/                 Individual research projects
+src/
+├── notebooks/            Databricks job notebooks
+│   └── helpers/          Shared Python helpers
 └── sql/
     ├── ddl/
-    │   ├── table/  Table definitions
-    │   ├── view/   View definitions
-    │   └── udf/    User-defined function definitions
-    └── tasks/      SQL executed by job tasks
-notebooks/  Exploratory analysis and Databricks notebooks
-docs/       Research plans and technical documentation
-tests/      Tests for shared code and pipelines
-data/       Local data (excluded from Git)
+    │   ├── table/        Table definitions
+    │   ├── view/         View definitions
+    │   └── udf/          User-defined function definitions
+    ├── tasks/            SQL executed by job tasks
+    └── utils/            Shared ingestion and manifest SQL
+test/                     Automated tests
+docs/                     Research and technical documentation
+data/                     Local data (excluded from Git)
 ```
 
 ## Getting started
@@ -38,3 +40,5 @@ Keep credentials, personal information, and raw research data out of Git. Docume
 Repository: https://github.com/ps-research-org/psychology-research-lab
 
 Pull requests run offline validation. Branch pushes deploy dev; merges/pushes to `main` deploy prod. New table, view, and UDF DDL files are applied once per environment. See [create-only DDL deployment](docs/ddl-deployment.md).
+
+See [dataset file layout](docs/data-layout.md) for the shared `raw/` and `labels/` convention.
