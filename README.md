@@ -29,7 +29,7 @@ data/       Local data (excluded from Git)
 
 This repository includes a Databricks deployment shell and a serverless smoke-test notebook. Research pipelines have not been added yet.
 
-See [deployment setup](docs/deployment.md) for dev/prod identities, GitHub environment secrets, and first deployment. Deployment remains disabled until authentication is configured.
+See [deployment setup](docs/deployment.md) for dev/prod identities, GitHub environment secrets, and first deployment. Deployment requires configured environment credentials and DATABRICKS_DEPLOY_ENABLED=true.
 
 Keep credentials, personal information, and raw research data out of Git. Document each dataset's source and permitted use within its project.
 
@@ -37,4 +37,4 @@ Keep credentials, personal information, and raw research data out of Git. Docume
 
 Repository: https://github.com/ps-research-org/psychology-research-lab
 
-Pull requests run offline validation. Once deployment credentials are configured, pushes to `main` deploy and smoke-test dev. Manually dispatch the same workflow to promote a commit through dev to prod.
+Pull requests run offline validation. Branch pushes deploy dev; merges/pushes to `main` deploy prod. New table, view, and UDF DDL files are applied once per environment. See [create-only DDL deployment](docs/ddl-deployment.md).

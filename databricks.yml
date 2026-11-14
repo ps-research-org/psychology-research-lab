@@ -14,7 +14,7 @@ variables:
     description: Existing writable Unity Catalog catalog; set before adding data tables.
     default: workspace
   schema:
-    description: Target schema name; the smoke job does not create or use a schema yet.
+    description: Target schema for DDL deployment and research tables.
 
 # Each target has its own job and bundle state. Both use the same Free Edition workspace.
 targets:
