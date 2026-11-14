@@ -93,7 +93,7 @@ def apply(spark, root, catalog, schema, commit):
             raise ValueError("Catalog/schema must be simple SQL identifiers")
     entries = plan(root)  # Validate every file before any remote mutation.
     namespace = f"`{catalog}`.`{schema}`"
-    spark.sql(f"CREATE SCHEMA IF NOT EXISTS {namespace}")
+    spark.sql(f"DESCRIBE SCHEMA {namespace}").collect()  # One-time schema provisioning is an admin task.
     history = f"{namespace}.`_ddl_deployment_history`"
     spark.sql(f"""CREATE TABLE IF NOT EXISTS {history} (
         file_path STRING, file_sha256 STRING, object_kind STRING, object_name STRING,

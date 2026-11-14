@@ -39,7 +39,9 @@ Dependencies are topologically sorted. Missing prerequisites, cycles, and duplic
 
 ## Prerequisites
 
-For each environment's service principal: USE CATALOG, USE SCHEMA, CREATE TABLE (including views/history), CREATE FUNCTION for UDFs, and access to referenced objects. The initial notebook attempts CREATE SCHEMA IF NOT EXISTS. Either provision the schema in advance and grant the appropriate privileges, or grant CREATE SCHEMA on the chosen catalog if appropriate. Do not grant workspace admin. Set optional GitHub environment variable DATABRICKS_CATALOG if the writable catalog is not `workspace`.
+Run `docs/setup-environment-schemas.sql` once in the SQL editor under your admin identity. It uses the configured dev/prod application IDs and keeps their schema privileges separate.
+
+For each environment's service principal: USE CATALOG, USE SCHEMA, CREATE TABLE (including views/history), CREATE FUNCTION for UDFs, and access to referenced objects. Provision each schema once under your admin identity and grant its deployer the schema privileges above. The routine job only describes the schema to check access; it does not require CREATE SCHEMA on the catalog. Do not grant workspace admin. Set optional GitHub environment variable DATABRICKS_CATALOG if the writable catalog is not `workspace`.
 
 Schema creation is administrative setup separate from the source DDL registry. The deployment history table is the only additional internal table created by the runner. Source data is never uploaded by this workflow because `/data/` remains ignored and the bundle respects repository ignore rules.
 

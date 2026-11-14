@@ -75,6 +75,8 @@ class PlanTests(unittest.TestCase):
             self.write(root,"table","new",ddl("TABLE","new"))
             spark=Spark()
             results=apply(spark,root,"workspace","psychology_lab_dev","abc")
+            self.assertTrue(any(sql.startswith("DESCRIBE SCHEMA") for sql,args in spark.calls))
+            self.assertFalse(any(sql.startswith("CREATE SCHEMA") for sql,args in spark.calls))
             self.assertEqual({r["status"] for r in results},{"skipped_modified","adopted_existing","created"})
             created=[sql for sql,args in spark.calls if sql.startswith("CREATE TABLE IF NOT EXISTS IDENTIFIER")]
             self.assertEqual(len(created),1)
