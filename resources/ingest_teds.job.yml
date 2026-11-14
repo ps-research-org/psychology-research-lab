@@ -40,7 +40,7 @@ resources:
 
       - task_key: ingest_teds_d_labels_bronze
         notebook_task:
-          notebook_path: ../src/notebooks/helpers/labels_ingest.py
+          notebook_path: ../src/notebooks/helpers/codebook_ingest.py
           base_parameters:
             source_root: ${workspace.file_path}
             target_table: bronze_teds_d_labels

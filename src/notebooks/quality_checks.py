@@ -11,8 +11,8 @@ for name, default in {'source_root': '', 'catalog': 'workspace', 'schema': ''}.i
 root, catalog, schema = [dbutils.widgets.get(n) for n in ('source_root', 'catalog', 'schema')]
 assert root.startswith('/Workspace/') and schema == 'psychology_lab_dev', 'Synthetic quality checks run only in dev'
 sys.path.insert(0, root + '/src/notebooks')
-from helpers.silver_ingest import ingest_to_silver
-from helpers.quality import classify
+from pathlib import Path
+from helpers.quality import classify, load_rules, validate_and_record
 
 suffix = uuid.uuid4().hex[:12]
 names = {kind: f'_quality_check_{suffix}_{kind}' for kind in ('source', 'target', 'runs', 'quarantine')}
@@ -42,10 +42,20 @@ try:
                                       for row in payload], source_schema)
     frame(payloads, bad_sha).write.format('delta').mode('append').saveAsTable(qualified['source'])
     def run(digest, count):
-        return ingest_to_silver(spark, root, catalog, schema, names['source'], names['target'],
-                                'src/sql/tasks/ingest_teds_d_labels_silver.sql', digest, release,
-                                ['variable', 'code'], count, quality_rules='src/quality/teds_d_labels.json',
-                                batch_id=digest, quality_tables=(qualified['runs'], qualified['quarantine']))
+        # Test the importable quality module and the production SQL, not notebook imports.
+        source = spark.table(qualified['source']).where(F.col('_source_sha256') == digest)
+        types = {f.name: f.dataType.simpleString() for f in spark.table(qualified['target']).schema.fields}
+        rules = load_rules(root, 'src/quality/teds_d_labels.json', [n for n in types if not n.startswith('_')])
+        validate_and_record(spark, source, types, ['variable', 'code'], rules, {}, {},
+                            qualified['source'], qualified['target'], digest, release, digest, count,
+                            qualified['runs'], qualified['quarantine'])
+        before = spark.table(qualified['target']).where(F.col('_source_sha256') == digest).count()
+        sql = (Path(root) / 'src/sql/tasks/ingest_teds_d_labels_silver.sql').read_text()
+        spark.sql(sql, args=dict(source_table=qualified['source'], target_table=qualified['target'],
+                                source_sha256=digest, source_release=release)).collect()
+        after = spark.table(qualified['target']).where(F.col('_source_sha256') == digest).count()
+        assert after == count
+        return dict(rows_added=after-before)
     for attempt in range(2):
         try:
             run(bad_sha, 8)
@@ -64,7 +74,7 @@ try:
     assert spark.table(qualified['target']).where('code = -9').count() == 1
     assert spark.table(qualified['source']).count() == 10, 'Original rejected Bronze rows must remain'
     # Domain membership and nonresponse classification on synthetic observation rows.
-    rules = dict(required_columns=['CASEID', 'PSOURCE', 'ALCDRUG'], positive_columns=[], nonnegative_columns=[])
+    rules = dict(version='synthetic-domain-v1', required_columns=['CASEID', 'PSOURCE', 'ALCDRUG'], positive_columns=[], nonnegative_columns=[])
     sample = spark.createDataFrame([('1', '7', '-9'), ('2', '-9', '-9'), ('3', '999', '-9')],
                                    'CASEID STRING, PSOURCE STRING, ALCDRUG STRING')
     tagged = classify(sample, {'CASEID': 'bigint', 'PSOURCE': 'int', 'ALCDRUG': 'int'}, ['CASEID'], rules,
@@ -73,6 +83,17 @@ try:
     assert rows['1']['_dq_errors'] == [] and rows['1']['_dq_missing'] == []
     assert rows['2']['_dq_errors'] == [] and rows['2']['_dq_missing'] == ['PSOURCE']
     assert rows['3']['_dq_errors'] == ['invalid_code:PSOURCE']
+    try:
+        validate_and_record(spark, sample, {'CASEID': 'bigint', 'PSOURCE': 'int', 'ALCDRUG': 'int'},
+                            ['CASEID'], rules, {'PSOURCE': [-9, 7], 'ALCDRUG': [-9]}, {'PSOURCE': [-9]},
+                            qualified['source'], qualified['target'], 'c' * 64, release, 'c' * 64, 3,
+                            qualified['runs'], qualified['quarantine'])
+    except ValueError as exc:
+        assert 'invalid rows quarantined' in str(exc)
+    else:
+        raise AssertionError('Unknown domain code was not blocked')
+    domain = spark.table(qualified['runs']).where(F.col('source_sha256') == 'c' * 64).first()
+    assert (domain.valid_row_count, domain.quarantined_row_count, domain.expected_missing_row_count) == (2, 1, 1)
     print(json.dumps(dict(status='passed', invalid_fixture_rows=8, quarantined_rows=6,
                           valid_rows=2, retry_duplicates=0, corrected_source_silver_rows=2)))
 finally:

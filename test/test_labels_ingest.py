@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src/notebooks'))
-from helpers.labels_ingest import parse_teds_pages, parse_file, prepare_directory, bronze_record
+from helpers.codebook_ingest import parse_teds_pages, parse_file, prepare_directory, bronze_record
 
 
 class LabelTests(unittest.TestCase):
