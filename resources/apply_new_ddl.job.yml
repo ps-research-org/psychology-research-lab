@@ -1,0 +1,19 @@
+resources:
+  jobs:
+    apply_new_ddl:
+      name: psychology-research-lab-create-new-ddl
+      description: Create new table, view, and SQL UDF definitions; skip previously applied files.
+      max_concurrent_runs: 1
+      timeout_seconds: 900
+      parameters:
+        - name: commit_sha
+          default: unknown
+      tasks:
+        - task_key: apply_new_ddl
+          notebook_task:
+            notebook_path: ../notebooks/apply_new_ddl.py
+            base_parameters:
+              source_root: ${workspace.file_path}
+              catalog: ${var.catalog}
+              schema: ${var.schema}
+              commit_sha: '{{job.parameters.commit_sha}}'

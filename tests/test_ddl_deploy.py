@@ -1,0 +1,83 @@
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from ddl_deploy import plan, statements, apply
+
+
+def ddl(kind="TABLE", name="example"):
+    tail = "(value INT) USING DELTA" if kind == "TABLE" else ("AS SELECT 1 AS value" if kind == "VIEW" else "(value INT) RETURNS INT RETURN value")
+    return f"CREATE {kind} IF NOT EXISTS IDENTIFIER(:catalog || '.' || :schema || '.{name}') {tail};"
+
+
+class PlanTests(unittest.TestCase):
+    def write(self, root, kind, name, sql):
+        path = Path(root) / f"src/sql/ddl/{kind}/{name}.sql"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(sql)
+        return path
+
+    def test_all_kinds_and_dependency_order(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.write(root,"view","a", "-- depends-on: src/sql/ddl/udf/z.sql\n" + ddl("VIEW","a"))
+            self.write(root,"udf","z", ddl("FUNCTION","z"))
+            self.write(root,"table","t", ddl("TABLE","t"))
+            entries = plan(root)
+            names = [e["name"] for e in entries]
+            self.assertEqual(set(names), {"a","z","t"})
+            self.assertLess(names.index("z"), names.index("a"))
+
+    def test_reject_destructive_multi_statement_and_wrong_target(self):
+        for sql in [ddl()+"DROP TABLE x;", ddl().replace("CREATE TABLE IF NOT EXISTS","CREATE OR REPLACE TABLE"),
+                    ddl().replace(":schema", "'prod'"), "DROP TABLE x;", ddl("VIEW")]:
+            with self.subTest(sql=sql), tempfile.TemporaryDirectory() as root:
+                self.write(root,"table","bad",sql)
+                with self.assertRaises(ValueError): plan(root)
+
+    def test_literals_and_comments_do_not_split_statements(self):
+        sql = "-- comment;\n" + ddl().replace("USING DELTA", "USING DELTA COMMENT 'literal; -- text'")
+        self.assertEqual(len(statements(sql)),1)
+        self.assertEqual(len(statements("CREATE FUNCTION f() RETURNS STRING RETURN $$a;b$$;")),1)
+
+    def test_cycle_and_missing_dependency(self):
+        with tempfile.TemporaryDirectory() as root:
+            p=self.write(root,"table","a","-- depends-on: missing.sql\n"+ddl())
+            with self.assertRaisesRegex(ValueError,"Missing"): plan(root)
+            p.write_text("-- depends-on: src/sql/ddl/table/a.sql\n"+ddl())
+            with self.assertRaisesRegex(ValueError,"Cyclic"): plan(root)
+
+    def test_duplicate_objects(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.write(root,"table","a",ddl())
+            self.write(root,"view","b",ddl("VIEW"))
+            with self.assertRaisesRegex(ValueError,"Duplicate"): plan(root)
+
+    def test_applied_modified_skipped_and_existing_adopted(self):
+        class Result:
+            def __init__(self,rows=()): self.rows=rows
+            def collect(self): return self.rows
+        class Row:
+            file_path="src/sql/ddl/table/old.sql"
+            file_sha256="old-hash"
+        class Catalog:
+            def tableExists(self,name): return name.endswith(".existing")
+            def functionExists(self,name): return False
+        class Spark:
+            catalog=Catalog()
+            def __init__(self): self.calls=[]
+            def sql(self,sql,args=None):
+                self.calls.append((sql,args))
+                return Result([Row()] if sql.startswith("SELECT file_path") else [])
+        with tempfile.TemporaryDirectory() as root:
+            self.write(root,"table","old",ddl("TABLE","old"))
+            self.write(root,"table","existing",ddl("TABLE","existing"))
+            self.write(root,"table","new",ddl("TABLE","new"))
+            spark=Spark()
+            results=apply(spark,root,"workspace","psychology_lab_dev","abc")
+            self.assertEqual({r["status"] for r in results},{"skipped_modified","adopted_existing","created"})
+            created=[sql for sql,args in spark.calls if sql.startswith("CREATE TABLE IF NOT EXISTS IDENTIFIER")]
+            self.assertEqual(len(created),1)
+            self.assertIn("'.new'",created[0])
+
+if __name__ == "__main__": unittest.main()

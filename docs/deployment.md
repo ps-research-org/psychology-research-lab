@@ -39,23 +39,15 @@ In **each environment**, configure:
 
 The host is already set in bundle/workflow configuration. A GitHub SSH key only authenticates Git pushes; it does not authenticate Databricks deployment.
 
-If your GitHub plan supports it, restrict both deployment environments to `main` and optionally require a reviewer for prod. Manual prod dispatch is built into the workflow regardless of reviewer availability. Repository/branch protection is separately configured; this scaffold does not enable it automatically.
+Allow feature branches in the dev GitHub environment. Restrict prod to `main` and optionally require a reviewer if your GitHub plan supports it. Main pushes now deploy prod automatically; branch protection is separately configured and should require reviewed PRs if desired.
 
 After both environments are ready, add a **repository Actions variable** `DATABRICKS_DEPLOY_ENABLED` with value `true` at Settings → Secrets and variables → Actions → Variables. Leave it unset while configuring credentials.
 
-## 3. First deployment
+## 3. Deployment and first verification
 
-Open Actions → Databricks CI and deployment → Run workflow, choose `main`, leave `promote_to_prod` false, and run it.
+See [create-only DDL deployment](ddl-deployment.md) for the current trigger and permission contract. Non-main branch pushes target dev; main pushes/merges target prod automatically. PRs run checks only. Manual dispatch uses the selected branch to choose the target. The earlier manual prod-promotion checkbox has been removed.
 
-Expected results:
-1. Offline syntax/YAML/schema checks pass.
-2. The authenticated CLI validates and deploys dev.
-3. The hello notebook runs on serverless, validates its environment parameters, and counts ten Spark rows.
-4. In Databricks Jobs, `[dev <identity-short-name>] psychology-research-lab-hello` has a successful run.
-
-Then dispatch again on `main` with `promote_to_prod` true. Dev must deploy and succeed before prod deploys. Both jobs check out the same triggering commit SHA, even if `main` advances during the workflow. Deployments do not delete old data or create recurring schedules.
-
-Future pushes to `main` automatically deploy/test dev. Pull requests run offline checks without secrets. Prod promotion requires manual dispatch and a successful dev job in that same run. A failed prod smoke run does not automatically roll back the deployed definition; redeploy a known good reviewed commit through a deliberate recovery procedure.
+Enable DATABRICKS_DEPLOY_ENABLED, verify the feature-branch dev run (including the DDL job), inspect both TEDS tables, then merge through a PR to create them in prod. Keep main protected if all prod changes must go through review. Grant the Unity Catalog privileges described in the DDL guide before the first run.
 
 ## Local validation
 
@@ -80,4 +72,4 @@ Offline schema checks cannot prove workspace permissions, authentication, or ser
 
 ## Actions run titles
 
-Run titles show the intended destination (`dev`, `prod`, or PR `checks`), branch, and run number. A `prod` run still deploys and tests dev before promoting the same commit. GitHub displays the associated commit separately. Titles describe the requested destination, not a successful deployment result.
+Run titles show the intended destination (`dev`, `prod`, or PR `checks`), branch, and run number. Non-main pushes target dev; main pushes target prod. GitHub displays the associated commit separately. Titles describe the requested destination, not a successful deployment result.
