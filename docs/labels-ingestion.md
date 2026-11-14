@@ -1,6 +1,6 @@
 # TEDS-D label ingestion
 
-Upload the codebook to `/Volumes/workspace/psychology_lab_dev/landing/TEDS/labels/2024/`.
+Upload the codebook to `/Volumes/workspace/psychology_lab_dev/landing/teds/labels/2024/`.
 Use the corresponding production schema for production. Complete uploads before starting the job.
 
 ## Standard loader

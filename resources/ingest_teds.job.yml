@@ -8,7 +8,7 @@ resources:
       timeout_seconds: 1800
       parameters:
         - name: source_directory
-          default: /Volumes/${var.catalog}/${var.schema}/landing/TEDS/raw/2024/
+          default: /Volumes/${var.catalog}/${var.schema}/landing/teds/raw/2024/
         - name: source_release
           default: teds-d-2024-puf-v1.0
         - name: source_retrieved_at
@@ -55,7 +55,7 @@ resources:
       timeout_seconds: 1800
       parameters:
         - name: source_directory
-          default: /Volumes/${var.catalog}/${var.schema}/landing/TEDS/labels/2024/
+          default: /Volumes/${var.catalog}/${var.schema}/landing/teds/labels/2024/
         - name: source_release
           default: teds-d-2024-puf-v1.0
       tasks:
@@ -95,7 +95,7 @@ resources:
       timeout_seconds: 1800
       parameters:
         - name: source_directory
-          default: /Volumes/${var.catalog}/${var.schema}/landing/TEDS/labels/2024/
+          default: /Volumes/${var.catalog}/${var.schema}/landing/teds/labels/2024/
         - name: source_release
           default: teds-d-2024-puf-v1.0
       tasks:

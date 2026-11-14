@@ -23,13 +23,13 @@ Git tracks the directory structure through empty `.gitkeep` files. All other fil
 Mirror the layout inside each environment's landing Volume:
 
 ```text
-/Volumes/workspace/psychology_lab_dev/landing/TEDS/raw/2024/
-/Volumes/workspace/psychology_lab_dev/landing/TEDS/labels/2024/
+/Volumes/workspace/psychology_lab_dev/landing/teds/raw/2024/
+/Volumes/workspace/psychology_lab_dev/landing/teds/labels/2024/
 ```
 
-Paths are case sensitive. Use `psychology_lab_prod` for production. Upload files to a Unity Catalog Volume, rather than the workspace notebook folder, so jobs can read them as files.
+Paths are case sensitive. The Volume dataset directory is lowercase `teds`; the local directory is `TEDS`. Use `psychology_lab_prod` for production. Upload files to a Unity Catalog Volume, rather than the workspace notebook folder, so jobs can read them as files.
 
-The CSV job defaults to `landing/TEDS/raw/2024/`. Complete the upload to this directory before running it. Changing the local folder does not move files in Databricks.
+The CSV job defaults to `landing/teds/raw/2024/`. Complete the upload to this directory before running it. Changing the local folder does not move files in Databricks.
 
 ## Label ingestion contract
 
