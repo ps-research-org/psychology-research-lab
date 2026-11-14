@@ -1,0 +1,15 @@
+resources:
+  jobs:
+    quality_checks:
+      name: psychology-research-lab-quality-checks
+      description: Dev-only synthetic integration checks for quarantine, Silver blocking, and safe retries.
+      max_concurrent_runs: 1
+      timeout_seconds: 1200
+      tasks:
+        - task_key: verify_quality_with_synthetic_records
+          notebook_task:
+            notebook_path: ../src/notebooks/quality_checks.py
+            base_parameters:
+              source_root: ${workspace.file_path}
+              catalog: ${var.catalog}
+              schema: ${var.schema}

@@ -40,7 +40,7 @@ resources:
 
       - task_key: ingest_teds_d_labels_bronze
         notebook_task:
-          notebook_path: ../src/notebooks/helpers/labels_ingest.py
+          notebook_path: ../src/notebooks/helpers/codebook_ingest.py
           base_parameters:
             source_root: ${workspace.file_path}
             target_table: bronze_teds_d_labels
@@ -54,7 +54,7 @@ resources:
 
       - task_key: ingest_teds_d_silver
         depends_on:
-        - task_key: ingest_teds_d_labels_bronze
+        - task_key: ingest_teds_d_labels_silver
         notebook_task:
           notebook_path: ../src/notebooks/helpers/silver_ingest.py
           base_parameters:
@@ -64,6 +64,7 @@ resources:
             source_table: bronze_teds_d
             target_table: silver_teds_d
             sql_file: src/sql/tasks/ingest_teds_d_silver.sql
+            quality_rules: src/quality/teds_d.json
             key_columns: '["DISYR", "CASEID"]'
             batch_table: bronze_ingestion_batches
             batch_id: '{{tasks.ingest_teds_d_bronze.values.batch_id}}'
@@ -81,6 +82,7 @@ resources:
             source_table: bronze_teds_d_labels
             target_table: silver_teds_d_labels
             sql_file: src/sql/tasks/ingest_teds_d_labels_silver.sql
+            quality_rules: src/quality/teds_d_labels.json
             key_columns: '["variable", "code"]'
             unique_per_release: 'true'
             batch_table: bronze_ingestion_batches

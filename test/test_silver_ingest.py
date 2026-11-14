@@ -46,7 +46,7 @@ class SilverTests(unittest.TestCase):
                 self.assertIn(f"TRY_CAST(NULLIF(TRIM(`{name}`), '') AS {kind})",sql)
         job=yaml.safe_load((root/"resources/ingest_teds.job.yml").read_text())["resources"]["jobs"]["ingest_teds_d"]
         tasks={t["task_key"]:t for t in job["tasks"]}
-        self.assertEqual(tasks["ingest_teds_d_silver"]["depends_on"],[{"task_key":"ingest_teds_d_labels_bronze"}])
+        self.assertEqual(tasks["ingest_teds_d_silver"]["depends_on"],[{"task_key":"ingest_teds_d_labels_silver"}])
         self.assertEqual({p["name"] for p in job["parameters"]},
                          {"raw_source_directory","labels_source_directory","source_release","source_retrieved_at"})
         settings=tasks["ingest_teds_d_silver"]["notebook_task"]["base_parameters"]

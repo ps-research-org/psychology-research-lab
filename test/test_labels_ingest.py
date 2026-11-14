@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src/notebooks'))
-from helpers.labels_ingest import parse_teds_pages, parse_file, prepare_directory, bronze_record
+from helpers.codebook_ingest import parse_teds_pages, parse_file, prepare_directory, bronze_record
 
 
 class LabelTests(unittest.TestCase):
@@ -49,7 +49,7 @@ class LabelTests(unittest.TestCase):
         import yaml
         from helpers.silver_ingest import validate_contract
         root = Path(__file__).resolve().parents[1]
-        ddl = (root / 'src/sql/ddl/table/teds_d_labels.sql').read_text()
+        ddl = (root / 'src/sql/ddl/table/mappings/teds_d_labels.sql').read_text()
         contracts = []
         for layer in ('bronze', 'silver'):
             body = ddl.split("'." + layer + "_teds_d_labels') (", 1)[1].split(')', 1)[0]
@@ -59,7 +59,7 @@ class LabelTests(unittest.TestCase):
         job = yaml.safe_load((root / 'resources/ingest_teds.job.yml').read_text())['resources']['jobs']['ingest_teds_d']
         raw_bronze, bronze, raw_silver, silver = job['tasks']
         self.assertEqual(bronze['depends_on'], [{'task_key': raw_bronze['task_key']}])
-        self.assertEqual(raw_silver['depends_on'], [{'task_key': bronze['task_key']}])
+        self.assertEqual(raw_silver['depends_on'], [{'task_key': silver['task_key']}])
         self.assertEqual(silver['depends_on'], [{'task_key': bronze['task_key']}])
         config = silver['notebook_task']['base_parameters']
         self.assertEqual(config['unique_per_release'], 'true')

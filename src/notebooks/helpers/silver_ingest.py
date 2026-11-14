@@ -43,7 +43,7 @@ def task_file(root, relative):
 
 
 def ingest_to_silver(spark, root, catalog, schema, source_table, target_table,
-                     sql_file, source_sha256, source_release, key_columns, source_row_count=None, unique_per_release=False):
+                     sql_file, source_sha256, source_release, key_columns, source_row_count=None, unique_per_release=False, quality_rules="", batch_id="", quality_tables=None):
     from pyspark.sql import functions as F
     for value in (catalog, schema, source_table, target_table):
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", value):
@@ -64,6 +64,23 @@ def ingest_to_silver(spark, root, catalog, schema, source_table, target_table,
     if not source_count: raise ValueError("No Bronze records for the selected release/checksum")
     if source_row_count is not None and source_count != source_row_count:
         raise ValueError("Bronze source row count differs from the upstream measured source count")
+    if quality_rules:
+        from helpers.quality import load_rules, code_maps, validate_and_record
+        rules = load_rules(root, quality_rules, data_columns)
+        allowed, missing = {}, dict(rules['missing_codes'])
+        if rules.get('code_lookup_table'):
+            lookup = spark.table(f"{catalog}.{schema}.{rules['code_lookup_table']}")
+            rows = [r.asDict() for r in lookup.where(F.col('_source_release') == source_release)
+                    .select('variable', 'code', 'label', '_source_sha256').collect()]
+            expected = set(data_columns) - set(rules['code_exempt_columns'])
+            allowed, reference_missing = code_maps(rows, expected)
+            rules = dict(rules, reference_source_sha256=sorted({r['_source_sha256'] for r in rows}))
+            for name, codes in reference_missing.items():
+                missing[name] = sorted(set(missing.get(name, [])) | set(codes))
+        metrics_table, quarantine_table = quality_tables or (f"{catalog}.{schema}.data_quality_runs", f"{catalog}.{schema}.quarantine_records")
+        validate_and_record(spark, source, target_types, key_columns, rules, allowed, missing,
+                            source_name, target_name, source_sha256, source_release, batch_id,
+                            source_count, metrics_table, quarantine_table)
     projected, invalid = [], []
     for name in data_columns:
         value = F.col(name)
@@ -110,7 +127,7 @@ def ingest_to_silver(spark, root, catalog, schema, source_table, target_table,
 
 
 def ingest_batch_to_silver(spark, root, catalog, schema, source_table, target_table,
-                           sql_file, batch_table, batch_id, source_release, key_columns, unique_per_release=False):
+                           sql_file, batch_table, batch_id, source_release, key_columns, unique_per_release=False, quality_rules=""):
     from pyspark.sql import functions as F
     for name in (catalog,schema,source_table,target_table,batch_table):
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*",name): raise ValueError("Invalid table identifier")
@@ -126,7 +143,7 @@ def ingest_batch_to_silver(spark, root, catalog, schema, source_table, target_ta
         raise ValueError("Batch release differs from the requested release")
     results = [ingest_to_silver(
         spark,root,catalog,schema,source_table,target_table,sql_file,
-        row.source_sha256,row.source_release,key_columns,row.source_row_count,unique_per_release) for row in receipts]
+        row.source_sha256,row.source_release,key_columns,row.source_row_count,unique_per_release,quality_rules,batch_id) for row in receipts]
     return dict(status="completed",batch_id=batch_id,files_processed=len(results),
                 source_row_count=sum(r["source_row_count"] for r in results),
                 silver_row_count=sum(r["silver_row_count"] for r in results),
@@ -139,11 +156,13 @@ def run_job(spark, dbutils):
     for name, default in {
         "source_root":"", "catalog":"workspace", "schema":"", "source_table":"",
         "target_table":"", "sql_file":"", "batch_id":"", "batch_table":"bronze_ingestion_batches",
-        "source_release":"", "key_columns":"[]", "unique_per_release":"false"
+        "source_release":"", "key_columns":"[]", "unique_per_release":"false", "quality_rules":""
     }.items():
         dbutils.widgets.text(name, default)
     root = dbutils.widgets.get("source_root")
     if not root.startswith("/Workspace/"): raise ValueError("Expected deployed source root")
+    import sys
+    if root + "/src/notebooks" not in sys.path: sys.path.insert(0, root + "/src/notebooks")
     keys = json.loads(dbutils.widgets.get("key_columns"))
     if not isinstance(keys,list) or not all(isinstance(k,str) for k in keys):
         raise ValueError("key_columns must be a JSON array of column names")
@@ -153,7 +172,7 @@ def run_job(spark, dbutils):
         spark, root, dbutils.widgets.get("catalog"), dbutils.widgets.get("schema"),
         dbutils.widgets.get("source_table"), dbutils.widgets.get("target_table"),
         dbutils.widgets.get("sql_file"), dbutils.widgets.get("batch_table"),
-        dbutils.widgets.get("batch_id"), dbutils.widgets.get("source_release"), keys, uniqueness == "true")
+        dbutils.widgets.get("batch_id"), dbutils.widgets.get("source_release"), keys, uniqueness == "true", dbutils.widgets.get("quality_rules"))
     dbutils.jobs.taskValues.set(key="silver_row_count",value=result["silver_row_count"])
     dbutils.jobs.taskValues.set(key="rows_added",value=result["rows_added"])
     print(json.dumps(result,indent=2))
