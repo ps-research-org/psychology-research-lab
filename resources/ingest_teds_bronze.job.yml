@@ -1,0 +1,35 @@
+resources:
+  jobs:
+    ingest_teds_bronze:
+      name: psychology-research-lab-ingest-teds-bronze
+      description: Ingest a manually landed TEDS-D 2024 CSV, record provenance, and skip completed file reruns.
+      max_concurrent_runs: 1
+      timeout_seconds: 1800
+      parameters:
+        - name: source_path
+          default: /Volumes/${var.catalog}/${var.schema}/landing/teds/discharges/2024/tedsd_puf_2024.csv
+        - name: source_release
+          default: teds-d-2024-puf-v1.0
+        - name: expected_sha256
+          default: 5a3de7d547c64c50aecb88d440b2e4b9ed7d7fcf78c6bcfd1b49edb110ca3232
+        - name: expected_rows
+          default: '1284867'
+        - name: source_retrieved_at
+          default: ''
+        - name: expected_status
+          default: ''
+      tasks:
+        - task_key: ingest_teds_bronze
+          notebook_task:
+            notebook_path: ../notebooks/ingest_teds_bronze.py
+            base_parameters:
+              source_root: ${workspace.file_path}
+              catalog: ${var.catalog}
+              schema: ${var.schema}
+              source_path: '{{job.parameters.source_path}}'
+              source_release: '{{job.parameters.source_release}}'
+              expected_sha256: '{{job.parameters.expected_sha256}}'
+              expected_rows: '{{job.parameters.expected_rows}}'
+              source_retrieved_at: '{{job.parameters.source_retrieved_at}}'
+              run_id: '{{job.run_id}}'
+              expected_status: '{{job.parameters.expected_status}}'

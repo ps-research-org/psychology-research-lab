@@ -1,0 +1,31 @@
+# TEDS-D landed-file ingestion — tickets #3 and #4
+
+## Scope and execution
+
+The job loads a manually uploaded TEDS-D 2024 PUF v1.0 CSV into Bronze. It does not download from SAMHSA, upload local records, or transform Silver. Acquisition automation remains future work.
+
+Default dev source: `/Volumes/workspace/psychology_lab_dev/landing/teds/discharges/2024/tedsd_puf_2024.csv`.
+
+Pushes deploy the job and manifest DDL without loading data. Manually dispatch **Databricks CI and deployment** on the feature branch with **run_ingestion** checked to load dev, then immediately rerun expecting `skipped_already_loaded`. Alternatively run the deployed `psychology-research-lab-ingest-teds-bronze` job in Databricks Jobs. There is no schedule or automatic prod ingestion.
+
+Defaults match the reviewed local release: 1,284,867 records and SHA-256 `5a3de7d547c64c50aecb88d440b2e4b9ed7d7fcf78c6bcfd1b49edb110ca3232`. Parameters can select an explicit file/release/checksum/expected count. The input must stay in the target environment's Volume and remain immutable during execution.
+
+## Provenance
+
+`teds_ingestion_manifest` records release, official landing-page URL, source path, SHA-256, byte size, source/output counts, job run ID, and receipt time. The URL is not a claimed automated download endpoint. Supply optional `source_retrieved_at` as a timezone-qualified ISO timestamp if the original download time is known. Otherwise it stays NULL; receipt time is not retrieval time. Raw datasets remain ignored by Git.
+
+## Validation and retry behavior
+
+A strict Python CSV scan checks header order, field counts, quoting, nonempty data, expected row count, and the reserved null marker. Original bytes are checksummed before inspection and checked again before writing. Spark reads all source columns as STRING, with inference disabled and explicit quote, escape, whitespace, null, and empty-value options. The original file preserves byte-level details that CSV decoding cannot retain.
+
+The job rejects a mismatched existing Bronze schema, missing/duplicate (DISYR, CASEID) identities, or disagreement between the Python and Spark row counts. Research codes, including -9, stay unchanged; domain validation is a later task. Labels are not substituted for source values.
+
+The insert-only Delta MERGE uses (_source_sha256, DISYR, CASEID). This permits recovery if Bronze commits but receipt recording fails. After verifying the committed row count, record success in the manifest. A receipt plus matching counts skips future data writes. Do not run competing writers outside this job; max_concurrent_runs is 1, Delta does not enforce a unique key, and Bronze/manifest are separate transactions.
+
+A different checksum is a separate source version, not replacement of earlier records. Downstream research must select a release/checksum explicitly, not pool revisions as independent episodes. File paths must not be overwritten while the Spark lazy reader is active.
+
+## Permissions and first verification
+
+The environment service principal requires USE CATALOG, USE SCHEMA, READ VOLUME on its landing Volume, and SELECT/MODIFY on Bronze and the manifest. Tables created by the principal normally have the needed ownership rights. If earlier numeric Bronze DDL was executed, migrate it deliberately; CREATE IF NOT EXISTS will not fix its types.
+
+Inspect notebook output for checksum, input/output counts, and status. First load should report 1,284,867 records; the next run must report skipped_already_loaded with the same count. Verification evidence will be recorded after the cloud run.

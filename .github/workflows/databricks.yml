@@ -8,6 +8,11 @@ on:
   push:
     branches: ['**']
   workflow_dispatch:
+    inputs:
+      run_ingestion:
+        description: Load the uploaded TEDS-D CSV in dev and verify a safe rerun
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -71,3 +76,9 @@ jobs:
       - name: Create new DDL objects
         run: databricks bundle run -t "$TARGET" apply_new_ddl --params "commit_sha=$GITHUB_SHA"
       - run: databricks bundle run -t "$TARGET" hello_lab
+      - name: Ingest uploaded TEDS-D file in dev
+        if: github.event_name == 'workflow_dispatch' && inputs.run_ingestion && env.TARGET == 'dev'
+        run: databricks bundle run -t dev ingest_teds_bronze
+      - name: Verify completed file rerun is skipped
+        if: github.event_name == 'workflow_dispatch' && inputs.run_ingestion && env.TARGET == 'dev'
+        run: databricks bundle run -t dev ingest_teds_bronze --params expected_status=skipped_already_loaded
