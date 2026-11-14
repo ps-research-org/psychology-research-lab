@@ -22,7 +22,7 @@ The TEDS job configures the shared `src/notebooks/helpers/bronze_ingest.py` note
 
 A strict Python CSV scan checks header order, field counts, quoting, nonempty data, and the reserved null marker. It measures the source row count for downstream reconciliation. Original bytes are checksummed before inspection and checked again before writing. Spark reads all source columns as STRING, with inference disabled and explicit quote, escape, whitespace, null, and empty-value options. The original file preserves byte-level details that CSV decoding cannot retain.
 
-The job rejects a mismatched existing Bronze schema, missing/duplicate (DISYR, CASEID) identities, or disagreement between the Python and Spark row counts. Research codes, including -9, stay unchanged; domain validation is a later task. Labels are not substituted for source values.
+The job rejects a mismatched existing Bronze schema, missing/duplicate (DISYR, CASEID) identities, or disagreement between the Python and Spark row counts. Research codes, including -9, stay unchanged; domain validation is performed before Silver and persisted in quality metrics/quarantine. Labels are not substituted for source values.
 
 The insert-only Delta MERGE uses (_source_sha256, DISYR, CASEID). This permits recovery if Bronze commits but receipt recording fails. After verifying the committed row count, record success in the manifest. A receipt plus matching counts skips future data writes. Do not run competing writers outside this job; max_concurrent_runs is 1, Delta does not enforce a unique key, and Bronze/manifest are separate transactions.
 
@@ -42,10 +42,10 @@ All four tasks are siblings in its `tasks` list:
 
 1. `ingest_teds_d_bronze`: raw CSVs to string Bronze.
 2. `ingest_teds_d_labels_bronze`: PDF/CSV label mappings to string Bronze, after raw Bronze.
-3. `ingest_teds_d_silver`: typed observations, after both Bronze tasks.
+3. `ingest_teds_d_silver`: typed observations, after labels Silver so reference codes can be validated.
 4. `ingest_teds_d_labels_silver`: typed mappings, after both Bronze tasks.
 
-The Silver tasks can run in parallel and receive separate measured batch IDs from their corresponding Bronze task. See [Silver ingestion](silver-ingestion.md) and [label ingestion](labels-ingestion.md).
+The labels Silver task runs before observation Silver; both receive measured batch IDs from their corresponding Bronze task. See [Silver ingestion](silver-ingestion.md) and [label ingestion](labels-ingestion.md).
 
 ## Code lookup
 

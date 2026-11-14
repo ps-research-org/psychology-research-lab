@@ -1,0 +1,7 @@
+{
+  "version": "teds-d-label-quality-v1",
+  "required_columns": ["variable", "code", "label", "file_size_bytes", "parser_method"],
+  "positive_columns": ["pdf_page", "file_size_bytes"],
+  "nonnegative_columns": ["codebook_frequency"],
+  "max_invalid_rows": 0
+}

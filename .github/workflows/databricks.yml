@@ -76,6 +76,9 @@ jobs:
       - name: Create new DDL objects
         run: databricks bundle run -t "$TARGET" apply_new_ddl --params "commit_sha=$GITHUB_SHA"
       - run: databricks bundle run -t "$TARGET" hello_lab
+      - name: Verify validation and quarantine with synthetic records
+        if: env.TARGET == 'dev'
+        run: databricks bundle run -t dev quality_checks
       - name: Run TEDS-D data and labels Bronze/Silver in dev
         if: github.event_name == 'workflow_dispatch' && inputs.run_ingestion && env.TARGET == 'dev'
         run: databricks bundle run -t dev ingest_teds_d

@@ -7,7 +7,7 @@ Use the corresponding production schema for production. Complete uploads before 
 
 After deployment, run **psychology-research-lab-ingest-teds-d** in Jobs (the dev prefix includes the deployment principal). Set `labels_source_directory` for the codebook and `raw_source_directory` for the observation files. Both use the shared `source_release`; `source_retrieved_at` is optional metadata for raw files. Use the same release as the observation ingestion job: `teds-d-2024-puf-v1.0`.
 
-The unified job runs raw Bronze first, then these labels stages. Its raw Silver task also follows labels Bronze:
+The unified job runs raw Bronze first, then these labels stages. Its raw Silver task follows labels Silver so code membership can be checked:
 
 1. `ingest_teds_d_labels_bronze` extracts PDF/CSV mappings into `workspace.psychology_lab_dev.bronze_teds_d_labels`. All extracted fields are STRING; `_ingested_at` is an audit TIMESTAMP, matching the observation Bronze convention.
 2. `ingest_teds_d_labels_silver` calls the shared `silver_ingest.py` helper with `src/sql/tasks/ingest_teds_d_labels_silver.sql`. It converts code/page to INT and published frequency/file size to BIGINT, writing `workspace.psychology_lab_dev.silver_teds_d_labels`.
@@ -22,7 +22,7 @@ Before writing, the loader validates the entire directory, rejects duplicate/ove
 
 Each row retains source SHA-256, file size/path, release, parser version, run ID, ingestion time, physical PDF page and published frequency where available. Checksums and counts are computed automatically. Bronze inserts missing checksum/variable/code keys and records file manifests and a complete directory batch in the same audit tables as the observation loader. A failed directory never publishes a complete batch.
 
-The Bronze task passes the batch ID through task values to Silver. The shared Silver helper validates casts, measured counts and typed-key collisions before executing the SQL merge. Invalid numeric values remain in Bronze and block Silver. Reruns insert missing rows only. Silver also enforces one mapping per release/variable/typed code across files; a different checksum for an existing key requires review and a new release. Delta does not enforce this as a unique constraint, so route writes through the single-concurrency labels job.
+The Bronze task passes the batch ID through task values to Silver. The shared Silver helper validates casts, measured counts and typed-key collisions before executing the SQL merge. Invalid numeric values remain in Bronze, are recorded in quarantine, and block Silver under the zero-invalid-row policy. Reruns insert missing rows only. Silver also enforces one mapping per release/variable/typed code across files; a different checksum for an existing key requires review and a new release. Delta does not enforce this as a unique constraint, so route writes through the single-concurrency labels job.
 
 ```sql
 SELECT variable, code, label, pdf_page
