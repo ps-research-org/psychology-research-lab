@@ -50,7 +50,7 @@ resources:
 
     ingest_teds_labels:
       name: psychology-research-lab-ingest-teds-labels
-      description: Validate PDF codebook tables or CSV label mappings and publish TEDS-D labels.
+      description: Extract PDF/CSV labels into string Bronze, then validate and convert into typed Silver.
       max_concurrent_runs: 1
       timeout_seconds: 1800
       parameters:
@@ -59,15 +59,35 @@ resources:
         - name: source_release
           default: teds-d-2024-puf-v1.0
       tasks:
-        - task_key: ingest_teds_d_labels
+        - task_key: ingest_teds_d_labels_bronze
           notebook_task:
             notebook_path: ../src/notebooks/helpers/labels_ingest.py
             base_parameters:
+              source_root: ${workspace.file_path}
+              target_table: bronze_teds_d_labels
               catalog: ${var.catalog}
               schema: ${var.schema}
               source_directory: '{{job.parameters.source_directory}}'
               source_release: '{{job.parameters.source_release}}'
               run_id: '{{job.run_id}}'
+        - task_key: ingest_teds_d_labels_silver
+          depends_on:
+            - task_key: ingest_teds_d_labels_bronze
+          notebook_task:
+            notebook_path: ../src/notebooks/helpers/silver_ingest.py
+            base_parameters:
+              source_root: ${workspace.file_path}
+              catalog: ${var.catalog}
+              schema: ${var.schema}
+              source_table: bronze_teds_d_labels
+              target_table: silver_teds_d_labels
+              sql_file: src/sql/tasks/ingest_teds_d_labels_silver.sql
+              key_columns: '["variable", "code"]'
+              unique_per_release: 'true'
+              batch_table: bronze_ingestion_batches
+              batch_id: '{{tasks.ingest_teds_d_labels_bronze.values.batch_id}}'
+              source_release: '{{tasks.ingest_teds_d_labels_bronze.values.source_release}}'
+
     ingest_teds_labels_ai_review:
       name: psychology-research-lab-teds-labels-ai-review
       description: Optional AI parsing; save structured document output for review without publishing labels.

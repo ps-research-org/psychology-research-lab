@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src/notebooks'))
-from helpers.labels_ingest import parse_teds_pages, parse_file, prepare_directory
+from helpers.labels_ingest import parse_teds_pages, parse_file, prepare_directory, bronze_record
 
 
 class LabelTests(unittest.TestCase):
@@ -36,6 +36,36 @@ class LabelTests(unittest.TestCase):
             (Path(directory) / 'copy.csv').write_text('variable,code,label\nPSOURCE,7,Other\n')
             with self.assertRaises(ValueError): prepare_directory(directory, {'PSOURCE'})
             with self.assertRaises(ValueError): prepare_directory(directory, {'AGE'})
+
+    def test_bronze_preserves_text_and_nulls_for_silver_conversion(self):
+        row = dict(variable='PSOURCE', code='007', label='Court', pdf_page=41,
+                   frequency=278988, file_size_bytes=100, parser_method='pdf-v1')
+        self.assertEqual(bronze_record(row), ('PSOURCE', '007', 'Court', '41', '278988', '100', 'pdf-v1'))
+        row.update(pdf_page=None, frequency=None)
+        self.assertEqual(bronze_record(row)[3:5], (None, None))
+
+    def test_bronze_silver_contract_and_dependency(self):
+        import re
+        import yaml
+        from helpers.silver_ingest import validate_contract
+        root = Path(__file__).resolve().parents[1]
+        ddl = (root / 'src/sql/ddl/table/teds_d_labels.sql').read_text()
+        contracts = []
+        for layer in ('bronze', 'silver'):
+            body = ddl.split("'." + layer + "_teds_d_labels') (", 1)[1].split(')', 1)[0]
+            contracts.append(dict((name, kind.lower()) for name, kind in
+                                  re.findall(r'`(\w+)` (STRING|INT|BIGINT|TIMESTAMP)', body)))
+        self.assertEqual(validate_contract(*contracts, ['variable', 'code'])[:3], ['variable', 'code', 'label'])
+        job = yaml.safe_load((root / 'resources/ingest_teds.job.yml').read_text())['resources']['jobs']['ingest_teds_labels']
+        bronze, silver = job['tasks']
+        self.assertEqual(silver['depends_on'], [{'task_key': bronze['task_key']}])
+        config = silver['notebook_task']['base_parameters']
+        self.assertEqual(config['unique_per_release'], 'true')
+        sql = (root / config['sql_file']).read_text()
+        for name, kind in contracts[1].items():
+            if kind in ('int', 'bigint'):
+                self.assertIn(f"TRY_CAST(NULLIF(TRIM(`{name}`), '') AS {kind.upper()})", sql)
+        self.assertIn(bronze['task_key'] + '.values.batch_id', config['batch_id'])
 
     def test_invalid_csv(self):
         with tempfile.TemporaryDirectory() as directory:

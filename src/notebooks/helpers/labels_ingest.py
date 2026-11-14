@@ -2,7 +2,7 @@
 # MAGIC %pip install pypdf==6.21.4
 
 # COMMAND ----------
-"""Validated label ingestion. PDF tables are TEDS-specific; CSV mappings are generic."""
+"""Extract PDF/CSV labels into string Bronze with original-file provenance and batch receipts."""
 import csv
 import hashlib
 import io
@@ -145,55 +145,106 @@ def prepare_directory(directory, allowed_variables):
     return list(merged.values())
 
 
-def run_job(spark, dbutils):
+LABEL_COLUMNS = ['variable', 'code', 'label', 'pdf_page', 'codebook_frequency',
+                 'file_size_bytes', 'parser_method']
+METADATA_COLUMNS = ['_source_file', '_source_sha256', '_source_release',
+                    '_ingestion_run_id', '_ingested_at']
+
+
+def bronze_record(row):
+    """Keep extracted source values as strings; Silver owns numeric conversion."""
+    values = [row['variable'], row['code'], row['label'], row['pdf_page'],
+              row['frequency'], row['file_size_bytes'], row['parser_method']]
+    return tuple(None if value is None else str(value) for value in values)
+
+
+def ingest_labels_to_bronze(spark, root, catalog, schema, directory, release, run_id,
+                            target_table='bronze_teds_d_labels'):
     from pyspark.sql import functions as F
-    for name, default in dict(catalog='workspace', schema='', source_directory='',
-                              source_release='', run_id='').items():
-        dbutils.widgets.text(name, default)
-    args = {name: dbutils.widgets.get(name) for name in
-            ('catalog', 'schema', 'source_directory', 'source_release', 'run_id')}
-    catalog, schema = args['catalog'], args['schema']
-    for name in (catalog, schema):
+    if not release.strip() or not run_id:
+        raise ValueError('Source release and run ID are required')
+    for name in (catalog, schema, target_table):
         if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', name):
-            raise ValueError('Invalid catalog or schema')
-    directory = Path(args['source_directory'])
+            raise ValueError('Invalid catalog/schema/table')
+    directory = Path(directory)
     boundary = Path(f'/Volumes/{catalog}/{schema}')
     if not directory.is_absolute() or not directory.resolve().is_relative_to(boundary):
         raise ValueError('Labels must be in a Volume in the target environment')
-    if not args['source_release'].strip():
-        raise ValueError('source_release is required')
-    target = f'{catalog}.{schema}.teds_d_labels'
-    spark.table(target).limit(0).collect()  # Provision the DDL before reading files.
+    target = f'{catalog}.{schema}.{target_table}'
+    target_fields = spark.table(target).schema.fields
+    expected = LABEL_COLUMNS + METADATA_COLUMNS
+    if [f.name for f in target_fields] != expected or any(
+            f.dataType.simpleString() != ('timestamp' if f.name == '_ingested_at' else 'string')
+            for f in target_fields):
+        raise ValueError('Bronze labels schema differs from the all-string contract')
+    manifest = f'{catalog}.{schema}.bronze_ingestion_manifest'
+    batches = f'{catalog}.{schema}.bronze_ingestion_batches'
+    for table in (manifest, batches): spark.table(table).limit(0).collect()
     variables = {f.name for f in spark.table(f'{catalog}.{schema}.silver_teds_d').schema.fields
                  if not f.name.startswith('_')}
-    rows = prepare_directory(directory, variables)  # Validate the WHOLE directory before writing.
+    rows = prepare_directory(directory, variables)
     missing = variables - {'CASEID', 'CBSA2020'} - {r['variable'] for r in rows}
     if missing:
         raise ValueError(f'Incomplete TEDS codebook coverage: {sorted(missing)}')
-    records = [(args['source_release'], r['variable'], r['code'], r['label'],
-                r['pdf_page'], r['frequency'], r['source_file'], r['source_sha256'],
-                r['file_size_bytes'], r['parser_method'], args['run_id']) for r in rows]
-    schema_ddl = ('source_release STRING, variable STRING, code STRING, label STRING, '
-                  'pdf_page INT, codebook_frequency BIGINT, source_file STRING, '
-                  'source_sha256 STRING, file_size_bytes BIGINT, parser_method STRING, ingestion_run_id STRING')
-    incoming = spark.createDataFrame(records, schema_ddl).withColumn('ingested_at', F.current_timestamp())
-    existing = spark.table(target).where(F.col('source_release') == args['source_release'])
-    if existing.groupBy('source_release', 'variable', 'code').count().where('count > 1').limit(1).count():
-        raise ValueError('Existing lookup table contains duplicate keys')
-    joined = incoming.alias('n').join(existing.alias('e'), ['source_release', 'variable', 'code'])
-    if joined.where((F.col('n.label') != F.col('e.label')) |
-                    (F.col('n.source_sha256') != F.col('e.source_sha256'))).limit(1).count():
-        raise ValueError('Existing release has different labels/provenance; review and use a new release')
-    incoming.createOrReplaceTempView('_incoming_teds_labels')
-    spark.sql(f'''MERGE INTO {target} t USING _incoming_teds_labels s
-        ON t.source_release = s.source_release AND t.variable = s.variable AND t.code = s.code
-        WHEN NOT MATCHED THEN INSERT *''').collect()
-    verified = incoming.alias('n').join(spark.table(target).alias('t'),
-                                       ['source_release', 'variable', 'code'])
-    if verified.count() != len(records):
-        raise ValueError('Label publication row count mismatch')
-    print(json.dumps(dict(status='completed', mappings=len(records),
-                          variables=len({r['variable'] for r in rows}), source_release=args['source_release'])))
+    groups = {}
+    for row in rows: groups.setdefault(row['source_sha256'], []).append(row)
+    utils = Path(root) / 'src/sql/utils'
+    merge = (utils / 'ingest_csv_bronze.sql').read_text().replace(
+        '{{key_predicate}}', 'target.variable = source.variable AND target.code = source.code')
+    receipt_sql = (utils / 'record_bronze_manifest.sql').read_text()
+    receipts = []
+    for digest, mappings in groups.items():
+        selected = spark.table(target).where(F.col('_source_sha256') == digest)
+        if selected.where(F.col('_source_release') != release).limit(1).count():
+            raise ValueError('Existing Bronze checksum belongs to another release')
+        if selected.groupBy('variable', 'code').count().where('count > 1').limit(1).count():
+            raise ValueError('Existing Bronze duplicate mappings prevent safe retry')
+        source = spark.createDataFrame([bronze_record(r) for r in mappings],
+                                      ', '.join(f'{name} STRING' for name in LABEL_COLUMNS))
+        source = (source.withColumn('_source_file', F.lit(mappings[0]['source_file']))
+                  .withColumn('_source_sha256', F.lit(digest))
+                  .withColumn('_source_release', F.lit(release))
+                  .withColumn('_ingestion_run_id', F.lit(run_id))
+                  .withColumn('_ingested_at', F.current_timestamp()))
+        source.createOrReplaceTempView('_bronze_csv_source')
+        spark.sql(merge, args={'bronze_table': target}).collect()
+        count = spark.table(target).where(F.col('_source_sha256') == digest).count()
+        if count != len(mappings):
+            raise ValueError('Bronze labels count mismatch; no batch published')
+        receipt = (target, digest, release, mappings[0]['source_file'], None, None,
+                   mappings[0]['file_size_bytes'], len(mappings), count, run_id)
+        receipt_schema = ('target_table STRING, source_sha256 STRING, source_release STRING, '
+                          'source_file STRING, source_url STRING, source_retrieved_at TIMESTAMP, '
+                          'file_size_bytes BIGINT, source_row_count BIGINT, bronze_row_count BIGINT, ingestion_run_id STRING')
+        frame = spark.createDataFrame([receipt], receipt_schema).withColumn('recorded_at', F.current_timestamp())
+        frame.createOrReplaceTempView('_bronze_manifest_source')
+        spark.sql(receipt_sql, args={'manifest_table': manifest}).collect()
+        receipts.append((digest, mappings[0]['source_file'], len(mappings)))
+    batch_id = hashlib.sha256((str(run_id) + '|' + target).encode()).hexdigest()
+    batch = spark.createDataFrame([(batch_id, target, sha, release, file, count)
+                                  for sha, file, count in receipts],
+            'batch_id STRING, target_table STRING, source_sha256 STRING, source_release STRING, source_file STRING, source_row_count BIGINT')
+    batch = batch.withColumn('recorded_at', F.current_timestamp())
+    (batch.write.format('delta').mode('overwrite')
+     .option('replaceWhere', f"batch_id = '{batch_id}' AND target_table = '{target}'").saveAsTable(batches))
+    return dict(status='completed', batch_id=batch_id, source_release=release,
+                source_row_count=len(rows), unique_files=len(receipts))
+
+
+def run_job(spark, dbutils):
+    for name, default in dict(source_root='', catalog='workspace', schema='', source_directory='',
+                              source_release='', run_id='', target_table='bronze_teds_d_labels').items():
+        dbutils.widgets.text(name, default)
+    args = {name: dbutils.widgets.get(name) for name in
+            ('source_root', 'catalog', 'schema', 'source_directory', 'source_release', 'run_id', 'target_table')}
+    if not args['source_root'].startswith('/Workspace/'):
+        raise ValueError('Expected deployed source root')
+    result = ingest_labels_to_bronze(spark, args['source_root'], args['catalog'], args['schema'],
+                                    args['source_directory'], args['source_release'], args['run_id'], args['target_table'])
+    for key in ('batch_id', 'source_release', 'source_row_count', 'unique_files'):
+        dbutils.jobs.taskValues.set(key=key, value=result[key])
+    print(json.dumps(result))
+    dbutils.notebook.exit(json.dumps(result))
 
 
 if __name__ == '__main__':

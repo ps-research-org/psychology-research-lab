@@ -7,7 +7,12 @@ Use the corresponding production schema for production. Complete uploads before 
 
 After deployment, run **psychology-research-lab-ingest-teds-labels** in Jobs (the dev prefix includes the deployment principal). Only `source_directory` and `source_release` are operator parameters. Use the same release as the observation ingestion job: `teds-d-2024-puf-v1.0`.
 
-The job writes `workspace.psychology_lab_dev.teds_d_labels`. DDL deployment creates the table before ingestion; it does not run label ingestion automatically on every push.
+The job runs two dependent tasks:
+
+1. `ingest_teds_d_labels_bronze` extracts PDF/CSV mappings into `workspace.psychology_lab_dev.bronze_teds_d_labels`. All extracted fields are STRING; `_ingested_at` is an audit TIMESTAMP, matching the observation Bronze convention.
+2. `ingest_teds_d_labels_silver` calls the shared `silver_ingest.py` helper with `src/sql/tasks/ingest_teds_d_labels_silver.sql`. It converts code/page to INT and published frequency/file size to BIGINT, writing `workspace.psychology_lab_dev.silver_teds_d_labels`.
+
+Both tables are declared together in `src/sql/ddl/table/teds_d_labels.sql`. DDL deployment creates new tables before ingestion; it does not automatically run ingestion on each push. The former `teds_d_labels` table, if already deployed, is retained without further writes; query the new Silver table.
 
 - PDF: the pinned pypdf dependency extracts text; a TEDS-specific parser reads frequency tables, handles wrapped labels and multi-page tables, and reconciles published totals.
 - CSV: supply exactly `variable,code,label` as the header. Codes are text. This supports reviewed mappings exported from other extraction tools.
@@ -15,11 +20,13 @@ The job writes `workspace.psychology_lab_dev.teds_d_labels`. DDL deployment crea
 
 Before writing, the loader validates the entire directory, rejects duplicate/overlapping keys, rejects unknown variables and requires coverage of all TEDS-D categorical fields except CASEID and CBSA2020 (the codebook does not provide frequency mappings for these). Do not include both the PDF and a CSV containing the same mappings. Byte-identical copies are deduplicated. A different codebook layout needs its own parser; this is not a universal PDF-to-table converter.
 
-Each row retains source SHA-256, file size/path, release, parser version, run ID, ingestion time, physical PDF page and published frequency where available. Checksums are computed automatically. Reruns insert missing keys only; different labels or source checksums for existing keys fail for review. Release + variable + code is the logical key, enforced by the loader rather than a Delta unique constraint. All writes should go through this single-concurrency job.
+Each row retains source SHA-256, file size/path, release, parser version, run ID, ingestion time, physical PDF page and published frequency where available. Checksums and counts are computed automatically. Bronze inserts missing checksum/variable/code keys and records file manifests and a complete directory batch in the same audit tables as the observation loader. A failed directory never publishes a complete batch.
+
+The Bronze task passes the batch ID through task values to Silver. The shared Silver helper validates casts, measured counts and typed-key collisions before executing the SQL merge. Invalid numeric values remain in Bronze and block Silver. Reruns insert missing rows only. Silver also enforces one mapping per release/variable/typed code across files; a different checksum for an existing key requires review and a new release. Delta does not enforce this as a unique constraint, so route writes through the single-concurrency labels job.
 
 ```sql
 SELECT variable, code, label, pdf_page
-FROM workspace.psychology_lab_dev.teds_d_labels
+FROM workspace.psychology_lab_dev.silver_teds_d_labels
 WHERE variable IN ('PSOURCE', 'REASON')
 ORDER BY variable, TRY_CAST(code AS INT);
 ```
@@ -29,10 +36,10 @@ Join using release AND variable AND code; never join on code alone:
 ```sql
 SELECT s.CASEID, s.PSOURCE, l.label AS referral_source_label
 FROM workspace.psychology_lab_dev.silver_teds_d s
-LEFT JOIN workspace.psychology_lab_dev.teds_d_labels l
-  ON l.source_release = s._source_release
+LEFT JOIN workspace.psychology_lab_dev.silver_teds_d_labels l
+  ON l._source_release = s._source_release
  AND l.variable = 'PSOURCE'
- AND l.code = CAST(s.PSOURCE AS STRING);
+ AND l.code = s.PSOURCE;
 ```
 
 ## Optional AI review path

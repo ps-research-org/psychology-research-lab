@@ -43,7 +43,7 @@ def task_file(root, relative):
 
 
 def ingest_to_silver(spark, root, catalog, schema, source_table, target_table,
-                     sql_file, source_sha256, source_release, key_columns, source_row_count=None):
+                     sql_file, source_sha256, source_release, key_columns, source_row_count=None, unique_per_release=False):
     from pyspark.sql import functions as F
     for value in (catalog, schema, source_table, target_table):
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", value):
@@ -63,7 +63,7 @@ def ingest_to_silver(spark, root, catalog, schema, source_table, target_table,
     source_count = source.count()
     if not source_count: raise ValueError("No Bronze records for the selected release/checksum")
     if source_row_count is not None and source_count != source_row_count:
-        raise ValueError("Bronze source row count differs from the upstream measured CSV count")
+        raise ValueError("Bronze source row count differs from the upstream measured source count")
     projected, invalid = [], []
     for name in data_columns:
         value = F.col(name)
@@ -86,6 +86,14 @@ def ingest_to_silver(spark, root, catalog, schema, source_table, target_table,
     if typed.where(null_key).limit(1).count(): raise ValueError("Missing typed record identity")
     if typed.groupBy(*key_columns).count().where("count > 1").limit(1).count():
         raise ValueError("Keys collide after type conversion; no write performed")
+    if unique_per_release:
+        # Lookup tables need one label per release/key even across different files.
+        release_rows = target_all.where(F.col("_source_release") == source_release)
+        if release_rows.groupBy(*key_columns).count().where("count > 1").limit(1).count():
+            raise ValueError("Existing Silver release contains duplicate lookup keys")
+        overlap = typed.alias("s").join(release_rows.alias("t"), key_columns)
+        if overlap.where(~F.col("t._source_sha256").eqNullSafe(F.lit(source_sha256))).limit(1).count():
+            raise ValueError("Lookup keys already belong to a different source checksum in this release; review before publishing")
     target_file = target_all.where(F.col("_source_sha256") == source_sha256)
     if target_file.where(F.col("_source_release") != source_release).limit(1).count():
         raise ValueError("Existing Silver checksum belongs to another release")
@@ -102,7 +110,7 @@ def ingest_to_silver(spark, root, catalog, schema, source_table, target_table,
 
 
 def ingest_batch_to_silver(spark, root, catalog, schema, source_table, target_table,
-                           sql_file, batch_table, batch_id, source_release, key_columns):
+                           sql_file, batch_table, batch_id, source_release, key_columns, unique_per_release=False):
     from pyspark.sql import functions as F
     for name in (catalog,schema,source_table,target_table,batch_table):
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*",name): raise ValueError("Invalid table identifier")
@@ -118,7 +126,7 @@ def ingest_batch_to_silver(spark, root, catalog, schema, source_table, target_ta
         raise ValueError("Batch release differs from the requested release")
     results = [ingest_to_silver(
         spark,root,catalog,schema,source_table,target_table,sql_file,
-        row.source_sha256,row.source_release,key_columns,row.source_row_count) for row in receipts]
+        row.source_sha256,row.source_release,key_columns,row.source_row_count,unique_per_release) for row in receipts]
     return dict(status="completed",batch_id=batch_id,files_processed=len(results),
                 source_row_count=sum(r["source_row_count"] for r in results),
                 silver_row_count=sum(r["silver_row_count"] for r in results),
@@ -131,7 +139,7 @@ def run_job(spark, dbutils):
     for name, default in {
         "source_root":"", "catalog":"workspace", "schema":"", "source_table":"",
         "target_table":"", "sql_file":"", "batch_id":"", "batch_table":"bronze_ingestion_batches",
-        "source_release":"", "key_columns":"[]"
+        "source_release":"", "key_columns":"[]", "unique_per_release":"false"
     }.items():
         dbutils.widgets.text(name, default)
     root = dbutils.widgets.get("source_root")
@@ -139,11 +147,13 @@ def run_job(spark, dbutils):
     keys = json.loads(dbutils.widgets.get("key_columns"))
     if not isinstance(keys,list) or not all(isinstance(k,str) for k in keys):
         raise ValueError("key_columns must be a JSON array of column names")
+    uniqueness = dbutils.widgets.get("unique_per_release").lower()
+    if uniqueness not in ("true", "false"): raise ValueError("unique_per_release must be true or false")
     result = ingest_batch_to_silver(
         spark, root, dbutils.widgets.get("catalog"), dbutils.widgets.get("schema"),
         dbutils.widgets.get("source_table"), dbutils.widgets.get("target_table"),
         dbutils.widgets.get("sql_file"), dbutils.widgets.get("batch_table"),
-        dbutils.widgets.get("batch_id"), dbutils.widgets.get("source_release"), keys)
+        dbutils.widgets.get("batch_id"), dbutils.widgets.get("source_release"), keys, uniqueness == "true")
     dbutils.jobs.taskValues.set(key="silver_row_count",value=result["silver_row_count"])
     dbutils.jobs.taskValues.set(key="rows_added",value=result["rows_added"])
     print(json.dumps(result,indent=2))
