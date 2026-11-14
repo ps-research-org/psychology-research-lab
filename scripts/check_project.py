@@ -30,6 +30,9 @@ for pattern in bundle.get("include", []):
                 notebook = task.get("notebook_task", {}).get("notebook_path")
                 if notebook and not (path.parent / notebook).is_file():
                     raise ValueError(f"Missing notebook referenced by {path}: {notebook}")
+                sql_file = task.get("notebook_task", {}).get("base_parameters", {}).get("sql_file")
+                if sql_file and not (ROOT / sql_file).is_file():
+                    raise ValueError(f"Missing SQL task referenced by {path}: {sql_file}")
 # The official schema contains Unicode \p{L}/\p{N} patterns unsupported by
 # Python's standard re module. Use regex for those patterns without altering them.
 def unicode_pattern(validator, pattern, instance, schema):

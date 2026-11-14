@@ -2,7 +2,7 @@
 
 ## Scope and execution
 
-The job loads a manually uploaded TEDS-D 2024 PUF v1.0 CSV into Bronze. It does not download from SAMHSA, upload local records, or transform Silver. Acquisition automation remains future work.
+The job loads a manually uploaded TEDS-D 2024 PUF v1.0 CSV into Bronze. It does not download from SAMHSA, upload local records, or download source files; Silver transformation is a dependent task in the same job. Acquisition automation remains future work.
 
 Default dev source: `/Volumes/workspace/psychology_lab_dev/landing/teds/discharges/2024/tedsd_puf_2024.csv`.
 
@@ -36,7 +36,7 @@ Inspect notebook output for checksum, input/output counts, and status. First loa
 
 `resources/ingest_teds.job.yml` displays as `psychology-research-lab-ingest-teds`. Its implemented task is `ingest_teds_d_bronze`. The internal bundle key remains `ingest_teds_bronze` so a rename does not delete/recreate the existing job or its history; CLI calls use that stable key.
 
-Planned next stage: `ingest_teds_d_silver`, depending on the Bronze task, will call a reusable Silver helper and execute `src/sql/tasks/ingest_teds_d_silver.sql`. That dataset-specific SQL will explicitly cast strings to the types declared in the Silver DDL and preserve provenance. Failed casts and invalid codes must not silently become valid research values. This stage is not implemented or enabled by this rename.
+The implemented `ingest_teds_d_silver` task depends on Bronze, runs `src/notebooks/helpers/silver_ingest.py`, and executes `src/sql/tasks/ingest_teds_d_silver.sql`. See [Silver ingestion](silver-ingestion.md) for conversion rules and rerun checks.
 
 ## Recommended code lookup design
 
