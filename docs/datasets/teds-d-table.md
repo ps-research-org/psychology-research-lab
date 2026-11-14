@@ -1,14 +1,17 @@
-# TEDS-D Bronze table
+# TEDS-D Bronze and Silver tables
 
-DDL: `src/sql/ddl/table/bronze_teds_d.sql`.
+| Layer | DDL | Source column types |
+|---|---|---|
+| Bronze | `src/sql/ddl/table/bronze_teds_d.sql` | All 76 source fields are STRING (unbounded Databricks text) |
+| Silver | `src/sql/ddl/table/silver_teds_d.sql` | CASEID is BIGINT; the other 75 source fields are INT |
 
-Creates `<catalog>.<schema>.bronze_teds_d` as a managed Delta table with all 76 CSV columns in source order, plus five provenance columns. `CASEID` uses BIGINT because record identifiers may exceed the INT range; other source columns use INT for the integer codes. Negative codes remain unchanged. Labels and derived research variables belong in later transformations.
+Both are managed Delta tables with identical source column names/order and five provenance columns. Provenance fields remain STRING, except `_ingested_at`, which is TIMESTAMP in both layers. Silver carries the original ingestion metadata forward; it does not replace the original ingestion timestamp with the transformation time.
 
 ## Run
 
-Use an existing catalog/schema and an identity with USE CATALOG, USE SCHEMA, and CREATE TABLE permission. In the Databricks SQL editor, paste the DDL and bind the `catalog` and `schema` parameters. Use `psychology_lab_dev` for dev and `psychology_lab_prod` for prod, after those schemas have been created.
+Use an existing catalog/schema and an identity with USE CATALOG, USE SCHEMA, and CREATE TABLE permission. In the Databricks SQL editor, paste each DDL and bind `catalog` and `schema`. Use `psychology_lab_dev` for dev and `psychology_lab_prod` for prod after creating those schemas.
 
-Alternatively, execute the SQL file from a Python notebook with:
+Alternatively, execute one SQL file at a time from a Python notebook:
 
 ```python
 from pathlib import Path
@@ -18,12 +21,22 @@ ddl = Path("<path-to-source>/src/sql/ddl/table/bronze_teds_d.sql").read_text()
 spark.sql(ddl, args={"catalog": "<existing-catalog>", "schema": "psychology_lab_dev"})
 ```
 
-The table DDL has not been executed in Databricks or wired into a job yet. It does not create schemas, volumes, permissions, or load records.
+Repeat with `silver_teds_d.sql` to create the typed destination. Neither DDL has been executed in Databricks or wired into a job. They do not create schemas, volumes, permissions, or load records.
 
-## Loading contract
+## Bronze loading contract
 
-The CSV header contains only the 76 source columns. A loader must select those columns explicitly and append `_source_file`, `_source_sha256`, `_source_release`, `_ingestion_run_id`, and `_ingested_at`; do not insert `SELECT *` from the CSV into the 81-column table. Use an explicit read schema and FAILFAST parsing; preserve the original file in the landing volume for diagnosis of malformed values. The later loader must validate schema, codes, identity, and provenance and define safe rerun behavior before production use.
+Read the CSV with an explicit all-STRING source schema and schema inference disabled. The CSV contains only the 76 source columns. Select them explicitly and append `_source_file`, `_source_sha256`, `_source_release`, `_ingestion_run_id`, and `_ingested_at`; do not insert `SELECT *` from the CSV into the 81-column table.
 
-No primary key or uniqueness enforcement is declared. A Delta table does not automatically prevent duplicate episodes. No domain constraints or partitioning are imposed at this raw layer. The eventual key/rerun policy must account for revised releases, rather than assuming CASEID is a stable cross-release identifier.
+Preserve codes such as `-9` as text. Do not trim, numerically normalize, or translate those codes during ingestion. Specify CSV blank/null, whitespace, quote, and escape handling explicitly in the future loader; STRING columns alone do not guarantee byte-for-byte preservation. Keep the unchanged source file in the landing volume. Text types prevent numeric-conversion failures, but malformed CSV structure, wrong column counts, and encoding problems still need a fail-or-quarantine policy.
 
-`IF NOT EXISTS` supports safe initial creation but does not modify an existing schema. Future column changes require reviewed migrations. No source data is included in the DDL.
+## Bronze-to-Silver contract
+
+Use explicit column expressions and `TRY_CAST` when implementing the transformation: CASEID to BIGINT, the remaining source fields to INT. Identify nonblank source values that become NULL as conversion errors and route them for review rather than silently inserting them. Also validate integer syntax: depending on engine semantics, casting can accept or truncate numeric representations that should not count as valid integer codes. Distinguish blank input, failed conversion, out-of-range values, and documented nonresponse codes. Domain checks are separate from type checks: PSOURCE=99 can fit INT but is not a valid referral code.
+
+Keep the original coded integers, including documented -9 values, in this initial Silver schema. Labels, missingness flags, eligibility, referral groups, completion indicators, and duration bounds can be added in reviewed transformations. AGE remains an age-band code; LOS values above 30 are duration categories, not exact days. A typed DDL alone neither casts nor validates data; the transformation task is still to be implemented.
+
+## Reruns and migrations
+
+No primary key or uniqueness enforcement is declared. The loader must define deduplication/rerun behavior and account for revised releases; CASEID is not a stable person identifier. No partitioning or domain constraints are imposed by these initial DDLs.
+
+`IF NOT EXISTS` is non-destructive and does not migrate existing tables. If the earlier numeric Bronze DDL was already executed, this revision will not change it: inspect the existing schema and perform a reviewed migration before loading. Do not drop a populated table as an automatic migration. No source records are included in either SQL file.
