@@ -1,8 +1,8 @@
 # Reusable Silver helper and TEDS-D SQL task
 
-`src/notebooks/helpers/silver_ingest.py` is both the reusable helper and its job notebook. The job task `ingest_teds_d_silver` depends on `ingest_teds_d_bronze`. Both run when the TEDS job is called; neither has a schedule. Source/target names and the SQL task are fixed task configuration. Bronze supplies the measured checksum, row count, and release automatically through task values; operators do not enter verification data.
+`src/notebooks/helpers/silver_ingest.py` is both the reusable helper and its job notebook. The job task `ingest_teds_d_silver` depends on `ingest_teds_d_bronze`. Both run when the TEDS job is called; neither has a schedule. Source/target names and the SQL task are fixed task configuration. Bronze supplies a completed batch ID through task values, and Silver reads each file checksum/count/release from the batch table; operators do not enter verification data.
 
-The helper selects exactly one Bronze release and SHA-256, verifies the schema against the deployed Silver table, and validates conversions and typed keys before writing. Each dataset supplies its reviewed SQL task; TEDS uses `src/sql/tasks/ingest_teds_d_silver.sql`.
+The helper iterates the completed batch receipts, selecting one Bronze release and SHA-256 per file, verifies the schema against the deployed Silver table, and validates conversions and typed keys before writing. Each dataset supplies its reviewed SQL task; TEDS uses `src/sql/tasks/ingest_teds_d_silver.sql`.
 
 ## TEDS conversion rules
 
@@ -22,3 +22,7 @@ After the merge, the helper verifies that Silver has exactly the selected Bronze
 The runtime identity needs SELECT on Bronze and SELECT/MODIFY on Silver, plus USE CATALOG and USE SCHEMA. Existing ownership normally supplies table rights. Run the optional Actions `run_ingestion` dispatch on the feature branch to execute both tasks in dev. Prod data execution remains a separate deliberate action after source provisioning.
 
 The generic helper supports matching source/target column names and order, standardized provenance columns, simple scalar target types, caller-configured record keys, and a trusted SQL task under `src/sql/tasks`. Dataset SQL is reviewed executable code, not a sandbox. Only aggregate conversion-error counts are logged; original invalid values are not printed. Current failures block the batch; a quarantine table is not implemented here.
+
+## Multi-file execution
+
+`ingest_batch_to_silver` reads the completed Bronze batch for the configured source table, rejects missing/duplicate receipts or release mismatches, and invokes the per-file typed transformation for each unique checksum. Returned totals cover that batch only, not every historical file version in Silver. A failed file leaves earlier successful merges intact; retrying the job safely resumes with no duplicate rows. Large file lists remain in Delta rather than being passed as notebook parameters.

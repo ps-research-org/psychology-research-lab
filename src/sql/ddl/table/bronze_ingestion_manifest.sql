@@ -14,3 +14,17 @@ CREATE TABLE IF NOT EXISTS IDENTIFIER(:catalog || '.' || :schema || '.bronze_ing
 )
 USING DELTA
 COMMENT 'Successful CSV Bronze ingestion receipts; original retrieval time may be unknown.';
+
+
+-- Complete directory snapshots, published only after all selected files succeed.
+CREATE TABLE IF NOT EXISTS IDENTIFIER(:catalog || '.' || :schema || '.bronze_ingestion_batches') (
+  batch_id STRING,
+  target_table STRING,
+  source_sha256 STRING,
+  source_release STRING,
+  source_file STRING,
+  source_row_count BIGINT,
+  recorded_at TIMESTAMP
+)
+USING DELTA
+COMMENT 'Per-run directory file receipts; duplicate file bytes appear once per batch.';

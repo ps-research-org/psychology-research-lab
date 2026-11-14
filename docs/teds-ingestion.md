@@ -2,17 +2,19 @@
 
 ## Scope and execution
 
-The job loads a manually uploaded TEDS-D 2024 PUF v1.0 CSV into Bronze. It does not download from SAMHSA or upload local records; Silver transformation is a dependent task in the same job. Acquisition automation remains future work.
+The job loads a manually uploaded TEDS-D 2024 PUF v1.0 CSVs from one directory into Bronze. It does not download from SAMHSA or upload local records; Silver transformation is a dependent task in the same job. Acquisition automation remains future work.
 
-Default dev source: `/Volumes/workspace/psychology_lab_dev/landing/teds/discharges/2024/tedsd_puf_2024.csv`.
+Default dev source: `/Volumes/workspace/psychology_lab_dev/landing/teds/discharges/2024/`.
 
 Pushes deploy the job and manifest DDL without loading data. Manually dispatch **Databricks CI and deployment** on the feature branch with **run_ingestion** checked to load dev, then immediately rerun expecting `skipped_already_loaded`. Alternatively run the deployed `psychology-research-lab-ingest-teds` job in Databricks Jobs. There is no schedule or automatic prod ingestion.
 
-The Run now form exposes only source_path, source_release, and optional source_retrieved_at, with defaults for the uploaded release. Operators do not enter checksums or expected counts. Bronze measures both from the actual CSV and passes them to Silver as Databricks task values. The input must stay in the target environment's Volume and remain immutable during execution. A computed checksum identifies content and detects changes; it is not proof of publisher authenticity without an independently trusted reference.
+The Run now form exposes only source_directory, source_release, and optional source_retrieved_at, with defaults for the uploaded release. Operators do not enter checksums or expected counts. Bronze measures each CSV, stores a completed batch snapshot in bronze_ingestion_batches, and passes only its batch ID to Silver as a task value. The input must stay in the target environment's Volume and remain immutable during execution. A computed checksum identifies content and detects changes; it is not proof of publisher authenticity without an independently trusted reference.
 
 ## Provenance
 
 `bronze_ingestion_manifest` records the fully qualified target table plus release, official landing-page URL, source path, SHA-256, byte size, source/output counts, job run ID, and receipt time. The URL is not a claimed automated download endpoint. Supply optional `source_retrieved_at` as a timezone-qualified ISO timestamp if the original download time is known. Otherwise it stays NULL; receipt time is not retrieval time. Raw datasets remain ignored by Git.
+
+Nonhidden CSV files directly in the directory are processed in sorted order. PDFs, non-CSV files, and subdirectories are ignored. No CSVs is an error. All selected files must match the configured TEDS-D header and release; use separate directories/jobs for incompatible datasets or releases. Identical file bytes under different names count once. Different checksums with overlapping episodes remain distinct source versions; research must not pool them accidentally.
 
 The TEDS job configures the shared `src/notebooks/helpers/bronze_ingest.py` notebook, which delegates to [the reusable Bronze helper](bronze-ingestion-helper.md); columns map to the deployed DDL order by position.
 
@@ -30,7 +32,7 @@ A different checksum is a separate source version, not replacement of earlier re
 
 The environment service principal requires USE CATALOG, USE SCHEMA, READ VOLUME on its landing Volume, and SELECT/MODIFY on Bronze and the manifest. Tables created by the principal normally have the needed ownership rights. If earlier numeric Bronze DDL was executed, migrate it deliberately; CREATE IF NOT EXISTS will not fix its types.
 
-Inspect notebook output for checksum, input/output counts, and status. First load should report 1,284,867 records; the next run must report skipped_already_loaded with the same count. Verification evidence will be recorded after the cloud run.
+Inspect notebook output for checksum, input/output counts, and status. First load should report 1,284,867 records; the next batch should report its existing files in files_skipped, with Silver rows_added=0 and unchanged counts. Verification evidence will be recorded after the cloud run.
 
 ## TEDS workflow stages
 

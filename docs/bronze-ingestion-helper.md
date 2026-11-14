@@ -1,6 +1,6 @@
 # Reusable CSV-to-Bronze helper
 
-`src/notebooks/helpers/bronze_ingest.py` exposes `ingest_csv_to_bronze`. It is independent of TEDS columns, years, keys, URLs, and table names. This same helper notebook is also the only ingestion job entry point; its guarded `run_job` reads job parameters and calls the shared function. There is no separate driver notebook. TEDS columns, keys, release, URL, and target names are declared in `resources/ingest_teds.job.yml`; there is no TEDS-specific Python wrapper.
+`src/notebooks/helpers/bronze_ingest.py` exposes `ingest_csv_to_bronze`. It is independent of TEDS columns, years, keys, URLs, and table names. This same helper notebook is also the only ingestion job entry point; its guarded `run_job` ingests the selected directory using the shared per-file function. There is no separate driver notebook. TEDS columns, keys, release, URL, and target names are declared in `resources/ingest_teds.job.yml`; there is no TEDS-specific Python wrapper.
 
 ## Positional mapping
 
@@ -45,7 +45,7 @@ The example destination starts with `participant_id STRING, response STRING` fol
 
 ## Checks and manifest
 
-Shared behavior includes streaming SHA-256/size calculation, optional expected checksum and row count, strict CSV structure validation, environment Volume boundaries, all-STRING reads, missing/duplicate configured keys, original source codes, insert-only merge retries, committed-count verification, and manifest receipts. The lower-level Python API retains optional independently verified checksum/count checks for programmatic use and tests. Normal job runs do not expose or require them. Bronze calculates the actual checksum/count and publishes source_sha256, source_row_count, source_release, and bronze_status with taskValues.set, including on skipped reruns. Silver receives these automatically through dynamic task references.
+Shared behavior includes streaming SHA-256/size calculation, optional expected checksum and row count, strict CSV structure validation, environment Volume boundaries, all-STRING reads, missing/duplicate configured keys, original source codes, insert-only merge retries, committed-count verification, and manifest receipts. The lower-level Python API retains optional independently verified checksum/count checks for programmatic use and tests. Normal job runs do not expose or require them. Bronze calculates the actual checksum/count and records a full per-run file snapshot in bronze_ingestion_batches after all selected files succeed. It publishes the batch ID and summary metrics through taskValues.set. Silver reads the stored file receipts automatically; file lists do not need to fit in task parameter payloads.
 
 The shared `bronze_ingestion_manifest` scopes receipts by **fully qualified target table, file checksum, and release**. This allows separate destinations to ingest the same file without incorrectly skipping each other. New checksums retain separate source versions in Bronze. A completed receipt with matching counts skips data writes; a missing receipt after an earlier Bronze commit safely merges existing keys and records success.
 
@@ -56,3 +56,11 @@ The previous TEDS-specific manifest table may already exist in dev from the veri
 See `docs/teds-ingestion.md` for permissions and running the cloud verification. Keep a single writer job per target; Delta does not enforce key uniqueness and Bronze/manifest commits are separate transactions.
 
 Shared merge statements live in `src/sql/utils/ingest_csv_bronze.sql` and `src/sql/utils/record_bronze_manifest.sql`.
+
+## Directory entry point
+
+`ingest_directory_to_bronze` takes source_directory instead of source_path and calls the per-file helper for every nonhidden CSV directly inside it. It is nonrecursive; uppercase .CSV is accepted, PDFs and other files are ignored, and an empty selection fails. Completed files are skipped through the existing checksum manifest. Identical bytes under different names are one source version in the batch.
+
+Each batch is identified by a hash of job run ID and target table. Its receipt table is atomically replaced for that batch only after all files succeed, so repair runs publish a complete snapshot. Individual files can have committed to Bronze before another file fails; subsequent runs recover through per-file receipts and merge keys. No full-directory rollback is promised. Files added after listing are picked up on the next run. Files must stay unchanged while being read.
+
+The single-file Python API remains available for reusable lower-level ingestion; the public job only asks for a directory, release, and optional retrieval time.

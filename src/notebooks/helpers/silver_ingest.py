@@ -101,13 +101,37 @@ def ingest_to_silver(spark, root, catalog, schema, source_table, target_table,
                 rows_added=after-before, source_sha256=source_sha256, source_release=source_release)
 
 
+def ingest_batch_to_silver(spark, root, catalog, schema, source_table, target_table,
+                           sql_file, batch_table, batch_id, source_release, key_columns):
+    from pyspark.sql import functions as F
+    for name in (catalog,schema,source_table,target_table,batch_table):
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*",name): raise ValueError("Invalid table identifier")
+    if not re.fullmatch(r"[0-9a-f]{64}",batch_id): raise ValueError("Invalid upstream batch ID")
+    receipts = (spark.table(f"{catalog}.{schema}.{batch_table}")
+                .where((F.col("batch_id") == batch_id) &
+                       (F.col("target_table") == f"{catalog}.{schema}.{source_table}"))
+                .orderBy("source_file").collect())
+    if not receipts: raise ValueError("No completed Bronze file receipts for this batch")
+    digests = [r.source_sha256 for r in receipts]
+    if len(set(digests)) != len(digests): raise ValueError("Duplicate file receipts in Bronze batch")
+    if any(r.source_release != source_release for r in receipts):
+        raise ValueError("Batch release differs from the requested release")
+    results = [ingest_to_silver(
+        spark,root,catalog,schema,source_table,target_table,sql_file,
+        row.source_sha256,row.source_release,key_columns,row.source_row_count) for row in receipts]
+    return dict(status="completed",batch_id=batch_id,files_processed=len(results),
+                source_row_count=sum(r["source_row_count"] for r in results),
+                silver_row_count=sum(r["silver_row_count"] for r in results),
+                rows_added=sum(r["rows_added"] for r in results))
+
+
 # COMMAND ----------
 def run_job(spark, dbutils):
     import json
     for name, default in {
         "source_root":"", "catalog":"workspace", "schema":"", "source_table":"",
-        "target_table":"", "sql_file":"", "source_sha256":"", "source_release":"",
-        "key_columns":"[]", "source_row_count":""
+        "target_table":"", "sql_file":"", "batch_id":"", "batch_table":"bronze_ingestion_batches",
+        "source_release":"", "key_columns":"[]"
     }.items():
         dbutils.widgets.text(name, default)
     root = dbutils.widgets.get("source_root")
@@ -115,12 +139,11 @@ def run_job(spark, dbutils):
     keys = json.loads(dbutils.widgets.get("key_columns"))
     if not isinstance(keys,list) or not all(isinstance(k,str) for k in keys):
         raise ValueError("key_columns must be a JSON array of column names")
-    rows = dbutils.widgets.get("source_row_count")
-    result = ingest_to_silver(
+    result = ingest_batch_to_silver(
         spark, root, dbutils.widgets.get("catalog"), dbutils.widgets.get("schema"),
         dbutils.widgets.get("source_table"), dbutils.widgets.get("target_table"),
-        dbutils.widgets.get("sql_file"), dbutils.widgets.get("source_sha256"),
-        dbutils.widgets.get("source_release"), keys, int(rows) if rows else None)
+        dbutils.widgets.get("sql_file"), dbutils.widgets.get("batch_table"),
+        dbutils.widgets.get("batch_id"), dbutils.widgets.get("source_release"), keys)
     dbutils.jobs.taskValues.set(key="silver_row_count",value=result["silver_row_count"])
     dbutils.jobs.taskValues.set(key="rows_added",value=result["rows_added"])
     print(json.dumps(result,indent=2))

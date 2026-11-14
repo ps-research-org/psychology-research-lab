@@ -48,9 +48,9 @@ class SilverTests(unittest.TestCase):
         tasks={t["task_key"]:t for t in job["tasks"]}
         self.assertEqual(tasks["ingest_teds_d_silver"]["depends_on"],[{"task_key":"ingest_teds_d_bronze"}])
         self.assertEqual({p["name"] for p in job["parameters"]},
-                         {"source_path","source_release","source_retrieved_at"})
+                         {"source_directory","source_release","source_retrieved_at"})
         settings=tasks["ingest_teds_d_silver"]["notebook_task"]["base_parameters"]
-        self.assertEqual(settings["source_sha256"],"{{tasks.ingest_teds_d_bronze.values.source_sha256}}")
-        self.assertEqual(settings["source_row_count"],"{{tasks.ingest_teds_d_bronze.values.source_row_count}}")
+        self.assertEqual(settings["batch_id"],"{{tasks.ingest_teds_d_bronze.values.batch_id}}")
+        self.assertEqual(settings["batch_table"],"bronze_ingestion_batches")
 
 if __name__ == "__main__":unittest.main()

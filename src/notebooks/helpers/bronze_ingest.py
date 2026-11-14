@@ -55,7 +55,7 @@ def validate_location(path, catalog, schema):
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
             raise ValueError("Catalog/schema must be simple identifiers")
     prefix = f"/Volumes/{catalog}/{schema}/"
-    if not path.startswith(prefix) or ".." in Path(path).parts or not path.endswith(".csv"):
+    if not path.startswith(prefix) or ".." in Path(path).parts or Path(path).suffix.lower() != ".csv":
         raise ValueError("Input must be a CSV in the target environment's Volume")
     if any(c in path for c in "*?[]{}"):
         raise ValueError("Use one exact source file, not a glob")
@@ -168,13 +168,64 @@ def ingest_csv_to_bronze(spark, root, catalog, schema, source_path, source_relea
     return dict(status="loaded", bronze_row_count=count, **info)
 
 
+def discover_csv_files(directory):
+    path = Path(directory)
+    if not path.is_dir(): raise ValueError("Source directory does not exist")
+    files = sorted(p for p in path.iterdir() if p.is_file() and not p.name.startswith(".") and p.suffix.lower() == ".csv")
+    if not files: raise ValueError("Source directory contains no CSV files")
+    return [str(p) for p in files]
+
+
+def collect_file_receipts(files, ingest_one):
+    receipts = {}
+    for path in files:
+        result = ingest_one(path)
+        receipts.setdefault(result["sha256"], dict(result, source_file=path))
+    return receipts
+
+
+def ingest_directory_to_bronze(spark, root, catalog, schema, source_directory,
+                               source_release, run_id, target_table, manifest_table,
+                               batch_table, key_columns, source_url,
+                               expected_source_columns=None, source_retrieved_at=""):
+    from pyspark.sql import functions as F
+    # Reuse the file boundary validation with a synthetic child name, before listing.
+    validate_location(source_directory.rstrip("/") + "/_boundary_check.csv", catalog, schema)
+    for name in (target_table, manifest_table, batch_table):
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name): raise ValueError("Invalid table name")
+    files = discover_csv_files(source_directory)
+    batch_name = f"{catalog}.{schema}.{batch_table}"
+    spark.table(batch_name)  # Require DDL provisioning before ingesting any file.
+    target_name = f"{catalog}.{schema}.{target_table}"
+    batch_id = hashlib.sha256((str(run_id) + "|" + target_name).encode()).hexdigest()
+    def ingest_one(path):
+        return ingest_csv_to_bronze(
+            spark, root, catalog, schema, path, source_release, run_id,
+            target_table, manifest_table, key_columns, source_url,
+            expected_source_columns=expected_source_columns,
+            source_retrieved_at=source_retrieved_at)
+    receipts = collect_file_receipts(files, ingest_one)
+    rows = [(batch_id, target_name, digest, source_release, result["source_file"], result["source_row_count"])
+            for digest,result in receipts.items()]
+    receipt_schema = "batch_id STRING, target_table STRING, source_sha256 STRING, source_release STRING, source_file STRING, source_row_count BIGINT"
+    batch = spark.createDataFrame(rows, schema=receipt_schema).withColumn("recorded_at", F.current_timestamp())
+    # Atomically publish the complete directory snapshot. A partial file failure never publishes a batch.
+    (batch.write.format("delta").mode("overwrite")
+     .option("replaceWhere", f"batch_id = '{batch_id}' AND target_table = '{target_name}'")
+     .saveAsTable(batch_name))
+    return dict(status="completed", batch_id=batch_id, files_discovered=len(files),
+                unique_files=len(receipts), files_loaded=sum(r["status"] == "loaded" for r in receipts.values()),
+                files_skipped=sum(r["status"] == "skipped_already_loaded" for r in receipts.values()),
+                source_row_count=sum(r["source_row_count"] for r in receipts.values()))
+
+
 def publish_task_values(dbutils, result, source_release):
-    """Publish measured facts on both first load and already-loaded reruns."""
+    """Only publish batch identifiers and summary metrics; file receipts stay in Delta."""
     for key,value in {
-        "source_sha256":result["sha256"],
+        "batch_id":result["batch_id"],
         "source_row_count":result["source_row_count"],
         "source_release":source_release,
-        "bronze_status":result["status"],
+        "unique_files":result["unique_files"],
     }.items():
         dbutils.jobs.taskValues.set(key=key,value=value)
 
@@ -185,8 +236,8 @@ def run_job(spark, dbutils):
     import json
 
     for name, default in {
-        "source_root":"", "catalog":"workspace", "schema":"", "source_path":"",
-        "target_table":"", "manifest_table":"bronze_ingestion_manifest", "key_columns":"[]",
+        "source_root":"", "catalog":"workspace", "schema":"", "source_directory":"",
+        "target_table":"", "manifest_table":"bronze_ingestion_manifest", "batch_table":"bronze_ingestion_batches", "key_columns":"[]",
         "source_release":"", "source_url":"", "expected_source_columns":"",
         "source_retrieved_at":"", "run_id":""
     }.items():
@@ -202,12 +253,13 @@ def run_job(spark, dbutils):
             raise ValueError(f"{name} must be a JSON array of column names")
         return parsed
 
-    result = ingest_csv_to_bronze(
+    result = ingest_directory_to_bronze(
         spark=spark, root=root,
         catalog=dbutils.widgets.get("catalog"), schema=dbutils.widgets.get("schema"),
-        source_path=dbutils.widgets.get("source_path"),
+        source_directory=dbutils.widgets.get("source_directory"),
         target_table=dbutils.widgets.get("target_table"),
         manifest_table=dbutils.widgets.get("manifest_table"),
+        batch_table=dbutils.widgets.get("batch_table"),
         key_columns=string_list("key_columns"),
         source_release=dbutils.widgets.get("source_release"),
         source_url=dbutils.widgets.get("source_url"), run_id=dbutils.widgets.get("run_id"),
