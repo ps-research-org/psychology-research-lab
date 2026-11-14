@@ -44,11 +44,11 @@ class SilverTests(unittest.TestCase):
         for name,kind in fields:
             if not name.startswith("_"):
                 self.assertIn(f"TRY_CAST(NULLIF(TRIM(`{name}`), '') AS {kind})",sql)
-        job=yaml.safe_load((root/"resources/ingest_teds.job.yml").read_text())["resources"]["jobs"]["ingest_teds_bronze"]
+        job=yaml.safe_load((root/"resources/ingest_teds.job.yml").read_text())["resources"]["jobs"]["ingest_teds_d"]
         tasks={t["task_key"]:t for t in job["tasks"]}
-        self.assertEqual(tasks["ingest_teds_d_silver"]["depends_on"],[{"task_key":"ingest_teds_d_bronze"}])
+        self.assertEqual(tasks["ingest_teds_d_silver"]["depends_on"],[{"task_key":"ingest_teds_d_labels_bronze"}])
         self.assertEqual({p["name"] for p in job["parameters"]},
-                         {"source_directory","source_release","source_retrieved_at"})
+                         {"raw_source_directory","labels_source_directory","source_release","source_retrieved_at"})
         settings=tasks["ingest_teds_d_silver"]["notebook_task"]["base_parameters"]
         self.assertEqual(settings["batch_id"],"{{tasks.ingest_teds_d_bronze.values.batch_id}}")
         self.assertEqual(settings["batch_table"],"bronze_ingestion_batches")

@@ -5,9 +5,9 @@ Use the corresponding production schema for production. Complete uploads before 
 
 ## Standard loader
 
-After deployment, run **psychology-research-lab-ingest-teds-labels** in Jobs (the dev prefix includes the deployment principal). Only `source_directory` and `source_release` are operator parameters. Use the same release as the observation ingestion job: `teds-d-2024-puf-v1.0`.
+After deployment, run **psychology-research-lab-ingest-teds-d** in Jobs (the dev prefix includes the deployment principal). Set `labels_source_directory` for the codebook and `raw_source_directory` for the observation files. Both use the shared `source_release`; `source_retrieved_at` is optional metadata for raw files. Use the same release as the observation ingestion job: `teds-d-2024-puf-v1.0`.
 
-The job runs two dependent tasks:
+The unified job runs raw Bronze first, then these labels stages. Its raw Silver task also follows labels Bronze:
 
 1. `ingest_teds_d_labels_bronze` extracts PDF/CSV mappings into `workspace.psychology_lab_dev.bronze_teds_d_labels`. All extracted fields are STRING; `_ingested_at` is an audit TIMESTAMP, matching the observation Bronze convention.
 2. `ingest_teds_d_labels_silver` calls the shared `silver_ingest.py` helper with `src/sql/tasks/ingest_teds_d_labels_silver.sql`. It converts code/page to INT and published frequency/file size to BIGINT, writing `workspace.psychology_lab_dev.silver_teds_d_labels`.
@@ -44,9 +44,9 @@ LEFT JOIN workspace.psychology_lab_dev.silver_teds_d_labels l
 
 ## Optional AI review path
 
-Run **psychology-research-lab-teds-labels-ai-review** separately to call Databricks `ai_parse_document` v2 for PDFs. It saves the full JSON response and provenance in `teds_d_label_documents`, marked `pending_review` or `parse_error`. Successful responses are cached by release/checksum; failed attempts can retry. SQL/permissions/availability failures fail the job visibly.
+The optional `src/notebooks/helpers/labels_ai_parse.py` notebook can be run separately in Databricks for experiments. It is not a task in the four-stage ingestion job. Set its `catalog`, `schema`, `source_directory`, `source_release` and `run_id` widgets to call Databricks `ai_parse_document` v2 for PDFs. It saves JSON/provenance in `teds_d_label_documents` with `pending_review` or `parse_error`; it never promotes mappings. Availability and SQL errors fail visibly.
 
-AI output is not automatically converted into approved labels. Inspect the JSON and source pages, then export verified mappings to a CSV in a separate labels directory and run the standard loader. The TEDS PDF already works through deterministic extraction, so AI is optional for this release.
+AI output is not automatically converted into approved labels. Inspect the JSON and source pages, then export verified mappings to a CSV in a separate labels directory and set `labels_source_directory` to that directory when running the unified job. The TEDS PDF already works through deterministic extraction, so AI is optional for this release.
 
 The AI function requires supported regions and runtime/serverless capabilities (Runtime 17.3+, serverless environment 3+). Free Edition offers a subset of features and quotas; deployment alone does not verify AI availability. No external API key or custom model endpoint is required by this implementation.
 

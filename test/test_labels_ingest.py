@@ -56,8 +56,10 @@ class LabelTests(unittest.TestCase):
             contracts.append(dict((name, kind.lower()) for name, kind in
                                   re.findall(r'`(\w+)` (STRING|INT|BIGINT|TIMESTAMP)', body)))
         self.assertEqual(validate_contract(*contracts, ['variable', 'code'])[:3], ['variable', 'code', 'label'])
-        job = yaml.safe_load((root / 'resources/ingest_teds.job.yml').read_text())['resources']['jobs']['ingest_teds_labels']
-        bronze, silver = job['tasks']
+        job = yaml.safe_load((root / 'resources/ingest_teds.job.yml').read_text())['resources']['jobs']['ingest_teds_d']
+        raw_bronze, bronze, raw_silver, silver = job['tasks']
+        self.assertEqual(bronze['depends_on'], [{'task_key': raw_bronze['task_key']}])
+        self.assertEqual(raw_silver['depends_on'], [{'task_key': bronze['task_key']}])
         self.assertEqual(silver['depends_on'], [{'task_key': bronze['task_key']}])
         config = silver['notebook_task']['base_parameters']
         self.assertEqual(config['unique_per_release'], 'true')

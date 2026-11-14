@@ -6,9 +6,9 @@ The job loads a manually uploaded TEDS-D 2024 PUF v1.0 CSVs from one directory i
 
 Default dev source: `/Volumes/workspace/psychology_lab_dev/landing/teds/raw/2024/`.
 
-Pushes deploy the job and manifest DDL without loading data. Manually dispatch **Databricks CI and deployment** on the feature branch with **run_ingestion** checked to load dev, then immediately rerun expecting `skipped_already_loaded`. Alternatively run the deployed `psychology-research-lab-ingest-teds` job in Databricks Jobs. There is no schedule or automatic prod ingestion.
+Pushes deploy the job and manifest DDL without loading data. Manually dispatch **Databricks CI and deployment** on the feature branch with **run_ingestion** checked to load dev, then immediately rerun expecting `skipped_already_loaded`. Alternatively run the deployed `psychology-research-lab-ingest-teds-d` job in Databricks Jobs. There is no schedule or automatic prod ingestion.
 
-The Run now form exposes only source_directory, source_release, and optional source_retrieved_at, with defaults for the uploaded release. Operators do not enter checksums or expected counts. Bronze measures each CSV, stores a completed batch snapshot in bronze_ingestion_batches, and passes only its batch ID to Silver as a task value. The input must stay in the target environment's Volume and remain immutable during execution. A computed checksum identifies content and detects changes; it is not proof of publisher authenticity without an independently trusted reference.
+The Run now form exposes raw_source_directory, labels_source_directory, source_release, and optional source_retrieved_at, with defaults for the uploaded release. Operators do not enter checksums or expected counts. Bronze measures each CSV, stores a completed batch snapshot in bronze_ingestion_batches, and passes only its batch ID to Silver as a task value. The input must stay in the target environment's Volume and remain immutable during execution. A computed checksum identifies content and detects changes; it is not proof of publisher authenticity without an independently trusted reference.
 
 ## Provenance
 
@@ -36,12 +36,17 @@ Inspect notebook output for checksum, input/output counts, and status. First loa
 
 ## TEDS workflow stages
 
-`resources/ingest_teds.job.yml` displays as `psychology-research-lab-ingest-teds`. Its implemented task is `ingest_teds_d_bronze`. The internal bundle key remains `ingest_teds_bronze` so a rename does not delete/recreate the existing job or its history; CLI calls use that stable key.
+`resources/ingest_teds.job.yml` defines one bundle job, `ingest_teds_d`, displayed as `psychology-research-lab-ingest-teds-d`. Run it with `databricks bundle run -t dev ingest_teds_d`.
 
-The implemented `ingest_teds_d_silver` task depends on Bronze, runs `src/notebooks/helpers/silver_ingest.py`, and executes `src/sql/tasks/ingest_teds_d_silver.sql`. See [Silver ingestion](silver-ingestion.md) for conversion rules and rerun checks.
+All four tasks are siblings in its `tasks` list:
 
-## Recommended code lookup design
+1. `ingest_teds_d_bronze`: raw CSVs to string Bronze.
+2. `ingest_teds_d_labels_bronze`: PDF/CSV label mappings to string Bronze, after raw Bronze.
+3. `ingest_teds_d_silver`: typed observations, after both Bronze tasks.
+4. `ingest_teds_d_labels_silver`: typed mappings, after both Bronze tasks.
 
-A versioned lookup is useful for decoding and validating the PDF's categorical codes, but is not needed for numeric casting. Proposed grain: one row per (dataset, release, variable_name, code), with a label, missingness/applicability classification, and codebook source/page. Enforce uniqueness before joining to avoid multiplying episode rows. Use a LEFT JOIN so unknown/unmapped codes remain visible.
+The Silver tasks can run in parallel and receive separate measured batch IDs from their corresponding Bronze task. See [Silver ingestion](silver-ingestion.md) and [label ingestion](labels-ingestion.md).
 
-Keep original coded integers in Silver; expose labels such as referral_source_label or discharge_reason_label through an analysis view. Store LOS lower/upper day bounds and open-ended status separately from its display label. We have verified mappings for 20 selected variables, not all 76 source variables; do not claim a complete lookup until the remaining codes are reviewed. Lookup DDL and loading are future work.
+## Code lookup
+
+Use `silver_teds_d_labels`, scoped by `_source_release`, `variable`, and integer `code`, for labels. Keep original coded integers in observation Silver and use LEFT JOINs to retain unmapped records. Lookup ingestion validates uniqueness to avoid multiplying episode rows. The 2024 PDF yields 522 mappings across 74 fields; CASEID and CBSA2020 do not have frequency mappings in this document. See [label ingestion](labels-ingestion.md) for a join example.
