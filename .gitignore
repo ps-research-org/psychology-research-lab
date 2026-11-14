@@ -14,8 +14,7 @@ venv/
 .databricks/
 
 # Local datasets and generated artifacts
-/data/*
-!/data/README.md
+/data/
 outputs/
 
 # macOS
