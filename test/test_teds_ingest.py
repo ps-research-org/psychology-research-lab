@@ -10,7 +10,8 @@ import yaml
 from helpers.bronze_ingest import inspect_csv, validate_location, retrieval_time, NULL_SENTINEL
 job = yaml.safe_load((Path(__file__).resolve().parents[1] / "resources/teds/ingest_teds.job.yml").read_text())
 tasks = job["resources"]["jobs"]["ingest_teds_d"]["tasks"]
-SOURCE_COLUMNS = json.loads(tasks[0]["notebook_task"]["base_parameters"]["expected_source_columns"])
+RAW_BRONZE = next(task for task in tasks if task["task_key"] == "ingest_teds_d_bronze")
+SOURCE_COLUMNS = json.loads(RAW_BRONZE["notebook_task"]["base_parameters"]["expected_source_columns"])
 
 class SourceInspectionTests(unittest.TestCase):
     def write(self, directory, header=None, rows=None):

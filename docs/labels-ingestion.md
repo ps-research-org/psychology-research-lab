@@ -7,7 +7,7 @@ Use the corresponding production schema for production. Complete uploads before 
 
 ## Standard loader
 
-After deployment, run **psychology-research-lab-ingest-teds-d** in Jobs (the dev prefix includes the deployment principal). Set `labels_source_directory` for the codebook and `raw_source_directory` for the observation files. Both use the shared `source_release`; `source_retrieved_at` is optional metadata for raw files. Use the same release as the observation ingestion job: `teds-d-2024-puf-v1.0`.
+After deployment, run **psychology-research-lab-ingest-teds-d** in Jobs (the dev prefix includes the deployment principal). The job acquires raw observations from SAMHSA and then ingests the codebook PDF from the configured `labels_source_directory`. Both use the shared `source_release`; retain that label when rerunning the same source snapshot.
 
 The unified job runs raw Bronze first, then these labels stages. Its raw Silver task follows labels Silver so code membership can be checked:
 
@@ -46,7 +46,7 @@ LEFT JOIN workspace.psychology_lab_dev.silver_teds_d_labels l
 
 ## Optional AI review path
 
-The optional `src/notebooks/helpers/labels_ai_parse.py` notebook can be run separately in Databricks for experiments. It is not a task in the four-stage ingestion job. Set its `catalog`, `schema`, `source_directory`, `source_release` and `run_id` widgets to call Databricks `ai_parse_document` v2 for PDFs. It saves JSON/provenance in `teds_d_label_documents` with `pending_review` or `parse_error`; it never promotes mappings.
+The optional `src/notebooks/helpers/labels_ai_parse.py` notebook can be run separately in Databricks for experiments. It is not a task in the five-task ingestion job. Set its `catalog`, `schema`, `source_directory`, `source_release` and `run_id` widgets to call Databricks `ai_parse_document` v2 for PDFs. It saves JSON/provenance in `teds_d_label_documents` with `pending_review` or `parse_error`; it never promotes mappings.
 
 AI output is not automatically converted into approved labels. Inspect the JSON and source pages, then export verified mappings to a CSV in a separate labels directory and set `labels_source_directory` to that directory when running the unified job. The TEDS PDF already works through deterministic extraction, so AI is optional for this release.
 
