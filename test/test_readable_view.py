@@ -67,31 +67,59 @@ class ReadableViewTests(unittest.TestCase):
         self.query = self.query.replace(' AS STRING)', ' AS TEXT)')
 
     def test_labels_replace_codes_without_multiplying_or_dropping_rows(self):
-        rows = {r['CASEID']: dict(r) for r in self.db.execute(self.query)}
+        rows = {r['case_id']: dict(r) for r in self.db.execute(self.query)}
         self.assertEqual(set(rows), {1, 2, 3, 4})
         first = rows[1]
-        self.assertEqual((first['AGE'], first['SEX'], first['RACE']),
+        self.assertEqual((first['age_group'], first['sex'], first['race']),
                          ('35-39 years old', 'Female', 'Missing'))
         self.assertEqual(first['substances_used'], 'Alcohol, Marijuana/hashish, Heroin')
         self.assertIsNone(rows[3]['substances_used'])  # No mappings: never emit raw codes.
         self.assertIsNone(rows[4]['substances_used'])  # None/missing codes are not substances.
-        self.assertEqual(rows[2]['AGE'], 'Different release label')
-        self.assertIsNone(rows[3]['AGE'])  # Missing release lookup retains episode, not raw code.
-        self.assertIsNone(first['EDUC'])  # Null source values remain null.
-        self.assertEqual(first['DISYR'], 2024)
-        self.assertEqual(first['_source_release'], 'first')
+        self.assertEqual(rows[2]['age_group'], 'Different release label')
+        self.assertIsNone(rows[3]['age_group'])  # Missing release lookup retains episode, not raw code.
+        self.assertIsNone(first['education'])  # Null source values remain null.
+        self.assertEqual(first['year'], 2024)
+        self.assertEqual(first['source_release'], 'first')
         omitted = {c for c in self.columns if c.startswith(('SUB', 'ROUTE', 'FRSTUSE'))
                    or c.endswith('FLG') or re.fullmatch(r'FREQ[123](_D)?', c)}
         omitted |= {'CBSA2020', 'IDU', 'ALCDRUG', 'METHUSE'}
-        self.assertEqual(set(first), (set(self.columns) - omitted) | {'substances_used'})
-        self.assertIn('FREQ_ATND_SELF_HELP', first)
-        categorical = set(first) - {'CASEID', 'DISYR'} - {c for c in first if c.startswith('_')}
+        self.assertEqual(len(first), len(set(self.columns) - omitted) + 1)
+        self.assertTrue(all(name == name.lower() and not name.startswith('_') for name in first))
+        self.assertIn('marriage_status', first)
+        self.assertIn('discharge_reason', first)
+        self.assertIn('self_help_attendance_at_admission', first)
+        categorical = set(first) - {'case_id', 'year', 'source_file', 'source_sha256', 'source_release', 'ingestion_run_id', 'ingested_at'}
         self.assertTrue(all(first[c] is None or isinstance(first[c], str) for c in categorical))
 
     def test_duplicate_lookup_keys_fail_instead_of_multiplying_episodes(self):
         self.db.execute("INSERT INTO labels VALUES ('first', 'AGE', 7, 'Conflicting label')")
         with self.assertRaises(sqlite3.OperationalError):
             self.db.execute(self.query).fetchall()
+
+    def test_detailed_and_substance_views_use_consistent_aliases(self):
+        def query(filename):
+            sql = (ROOT / ('src/sql/ddl/view/teds/' + filename)).read_text().split('AS\n', 1)[1]
+            for name, table in [('teds_d_labels', 'labels'), ('teds_d_labeled', 'detailed'), ('teds_d', 'observations')]:
+                sql = sql.replace(f"IDENTIFIER(:catalog || '.' || :silver_schema || '.{name}')", table)
+            return sql
+        self.db.execute('CREATE TEMP VIEW detailed AS ' + query('teds_d_labeled.sql'))
+        rows = [dict(row) for row in self.db.execute('SELECT * FROM detailed')]
+        self.assertEqual(len(rows), 4)
+        first = next(row for row in rows if row['case_id'] == 1)
+        self.assertEqual(first['year'], 2024)
+        self.assertEqual(first['age_group_code'], 7)
+        self.assertEqual(first['age_group'], '35-39 years old')
+        self.assertEqual(first['sex'], 'Female')
+        self.assertIn('education_code', first)
+        self.assertIn('education', first)
+        self.assertIn('marriage_status_code', first)
+        self.assertTrue(all(name == name.lower() for name in first))
+        profile = [dict(row) for row in self.db.execute(query('teds_d_substance_profile.sql'))]
+        self.assertEqual(len(profile), 12)
+        primary = next(row for row in profile if row['case_id'] == 1 and row['substance_slot'] == 'primary')
+        self.assertEqual(primary['substance_code'], 2)
+        self.assertEqual(primary['substance_name'], 'Alcohol')
+        self.assertEqual(primary['source_release'], 'first')
 
     def test_deployment_dependency_order(self):
         entries = plan(ROOT)

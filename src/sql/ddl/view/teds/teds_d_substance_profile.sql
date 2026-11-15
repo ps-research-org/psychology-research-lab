@@ -10,7 +10,7 @@ WITH substance_slots AS (
     t.*,
     'primary' AS substance_slot,
     'SUB1' AS substance_variable,
-    t.SUB1 AS substance_code
+    t.primary_substance_at_admission_code AS substance_code
   FROM IDENTIFIER(:catalog || '.' || :silver_schema || '.teds_d_labeled') AS t
 
   UNION ALL
@@ -19,7 +19,7 @@ WITH substance_slots AS (
     t.*,
     'secondary' AS substance_slot,
     'SUB2' AS substance_variable,
-    t.SUB2 AS substance_code
+    t.secondary_substance_at_admission_code AS substance_code
   FROM IDENTIFIER(:catalog || '.' || :silver_schema || '.teds_d_labeled') AS t
 
   UNION ALL
@@ -28,7 +28,7 @@ WITH substance_slots AS (
     t.*,
     'tertiary' AS substance_slot,
     'SUB3' AS substance_variable,
-    t.SUB3 AS substance_code
+    t.tertiary_substance_at_admission_code AS substance_code
   FROM IDENTIFIER(:catalog || '.' || :silver_schema || '.teds_d_labeled') AS t
 )
 SELECT
@@ -36,6 +36,6 @@ SELECT
   labels.label AS substance_name
 FROM substance_slots AS s
 LEFT JOIN IDENTIFIER(:catalog || '.' || :silver_schema || '.teds_d_labels') AS labels
-  ON labels._source_release = s._source_release
+  ON labels._source_release = s.source_release
   AND labels.variable = s.substance_variable
   AND labels.code = s.substance_code;

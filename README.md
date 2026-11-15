@@ -53,3 +53,5 @@ See [dataset file layout](docs/data-layout.md) for the shared `raw/` and `labels
 See [validation and quarantine](docs/data-quality.md) for quality rules, audit queries, and safe recovery.
 
 [Readable TEDS-D reporting view](docs/datasets/teds-d-readable-view.md): one row per episode with labels replacing category codes.
+
+[Reporting view column names](docs/view-column-names.md): descriptive aliases and source-field mappings.

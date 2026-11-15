@@ -2,17 +2,17 @@
 
 `workspace.gold.teds_d_readable` (prod) and
 `workspace.gold_dev.teds_d_readable` (dev) expose one row per discharge episode.
-Retained categorical columns keep their original names but contain codebook label
-strings instead of numeric codes. This covers demographics, referral sources,
+Retained categorical columns use descriptive snake_case names and contain codebook
+label strings instead of numeric codes. This covers demographics, referral sources,
 treatment settings, outcomes, and other coded fields. Substance names are combined
 in one `substances_used` display column.
 
-`CASEID` remains the numeric record identifier and `DISYR` remains the numeric
+`case_id` remains the numeric record identifier and `year` remains the numeric
 discharge year. All five provenance columns are retained. `CBSA2020` is omitted
 because the ingested codebook has no mappings for it; it remains available in
 Silver and the other views. The new view does not expose the redundant
-`age_label`, `sex_label`, `race_label`, or `educ_label` columns: `AGE`, `SEX`,
-`RACE`, and `EDUC` themselves now hold those labels.
+`age_label`, `sex_label`, `race_label`, or `educ_label` columns: `age_group`, `sex`,
+`race`, and `education` themselves hold those labels.
 
 `substances_used` is a comma-separated list of distinct substance labels from
 `SUB1`, `SUB2`, `SUB3`, `SUB1_D`, `SUB2_D`, and `SUB3_D`, in that order. For example:
@@ -39,7 +39,7 @@ Run `apply_new_ddl` after deployment to create the view. Existing data does not
 need to be ingested again, and existing views are unchanged.
 
 ```sql
-SELECT CASEID, DISYR, AGE, SEX, RACE, EDUC, substances_used, REASON
+SELECT case_id, year, age_group, sex, race, education, marriage_status, substances_used, discharge_reason
 FROM workspace.gold_dev.teds_d_readable
 LIMIT 25;
 
@@ -53,4 +53,6 @@ SELECT 'prod',
 ```
 
 Counts must match within each environment. Source revisions remain distinct;
-filter `_source_release` and `_source_sha256` for a particular snapshot.
+filter `source_release` and `source_sha256` for a particular snapshot.
+
+See [the full column mapping](../view-column-names.md) for readable and detailed-view aliases.
