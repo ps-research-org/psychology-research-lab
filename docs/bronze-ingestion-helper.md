@@ -36,7 +36,7 @@ result = ingest_csv_to_bronze(
     target_table="bronze_example",
     manifest_table="bronze_ingestion_manifest",
     key_columns=["participant_id"],  # Target names after positional mapping
-    source_release="example-v1",
+    source_release="unversioned",
     run_id=job_run_id,
     source_url="https://example.org/dataset",
     expected_source_columns=["subject", "score"],
@@ -66,3 +66,9 @@ Shared merge statements live in `src/sql/utils/ingest_csv_bronze.sql` and `src/s
 Each batch is identified by a hash of job run ID and target table. Its receipt table is atomically replaced for that batch only after all files succeed, so repair runs publish a complete snapshot. Individual files can have committed to Bronze before another file fails; subsequent runs recover through per-file receipts and merge keys. No full-directory rollback is promised. Files added after listing are picked up on the next run. Files must stay unchanged while being read.
 
 The single-file Python API remains available for reusable lower-level ingestion; the public job only asks for a directory, release, and optional retrieval time.
+
+## Source release labels
+
+`source_release` is a free-form provenance/grouping label, not a required TEDS version number. The job defaults to `unversioned`; operators can leave that default or provide a stable label for a particular source snapshot. Observations and their matching codebook must use the same label. SHA-256 checksums continue to identify individual file contents and support safe reruns.
+
+When retrying data already ingested under a label, retain that label. Changing an existing file from `teds-d-2024-puf-v1.0` to `unversioned` is a metadata change, not a new file; the existing cross-release checksum guard will reject it. Override `source_release` with the original value for those reruns. Separate incompatible codebooks with distinct labels.

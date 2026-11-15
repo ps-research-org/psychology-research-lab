@@ -10,8 +10,9 @@ resources:
         default: /Volumes/${var.catalog}/${var.bronze_schema}/landing/teds/raw/2024/
       - name: labels_source_directory
         default: /Volumes/${var.catalog}/${var.bronze_schema}/landing/teds/labels/2024/
+      # Optional free-form label shared by observations and labels; no version format required.
       - name: source_release
-        default: teds-d-2024-puf-v1.0
+        default: unversioned
       - name: source_retrieved_at
         default: ''
       tasks:
