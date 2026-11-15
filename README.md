@@ -51,3 +51,5 @@ Pull requests run offline validation. Branch pushes deploy dev; merges/pushes to
 See [dataset file layout](docs/data-layout.md) for the shared `raw/` and `labels/` convention.
 
 See [validation and quarantine](docs/data-quality.md) for quality rules, audit queries, and safe recovery.
+
+[Readable TEDS-D reporting view](docs/datasets/teds-d-readable-view.md): one row per episode with labels replacing category codes.
