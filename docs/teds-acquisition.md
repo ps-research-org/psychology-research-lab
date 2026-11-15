@@ -1,37 +1,18 @@
-# TEDS-D source acquisition
+# TEDS-D source discovery
 
-The first task in the Databricks **`ingest_teds_d`** job retrieves the public TEDS-D 2024 delimited PUF from SAMHSA and stores the extracted CSV in the target environment's landing Volume. Raw data and ZIP contents are never committed to Git.
+`src/notebooks/teds/acquire_teds_d.py` is the first task of `ingest_teds_d`. Each run reads `source_page_url` and discovers the highest numeric version of the linked **2024 DS0001 CSV bundle** and **2024 DS0001 PDF codebook**. Versions are compared numerically, so v1_10 follows v1_9. Duplicate links are accepted; missing or ambiguous candidates fail before landing data.
 
-## Source
+Default listing: [SAMHSA TEDS-D 2024](https://www.samhsa.gov/data/data-we-collect/teds-treatment-episode-data-set/datafiles/teds-d-2024). A directory URL works only if the server exposes an HTML file listing. HTTP cannot enumerate an unlisted storage prefix. Discovery accepts HTTPS links on www.samhsa.gov and validates redirect destinations.
 
-- Publisher landing page: https://www.samhsa.gov/data/data-we-collect/teds-treatment-episode-data-set/datafiles/teds-d-2024
-- Delimited public-use ZIP: https://www.samhsa.gov/data/system/files/media-puf-file/TEDS-D-2024-DS0001-bndl-data-csv_v1_0.zip
-- The SAMHSA TEDS page lists the public-use formats. The matching 2024 distribution metadata lists the delimited ZIP as a public, unrestricted resource.
+The year stays pinned because the table/header and codebook parser implement the 2024 contract. New years require review. Discovery chooses versions for data and codebook independently; Silver validates compatibility rather than assuming their version suffixes match.
 
-The archive is downloaded fresh for each job run by [`acquire_teds_d.py`](../src/notebooks/helpers/acquire_teds_d.py). The notebook requires exactly one CSV member, checks path and size limits, and computes SHA-256 plus byte size for both the ZIP and extracted CSV. It downloads and expands the ZIP in temporary driver storage, then copies the extracted CSV to a Unity Catalog Volume. It does not alter CSV bytes.
+Files download to temporary driver storage with a 2 GiB limit. The ZIP must contain one safe CSV; the codebook must have a PDF signature. SHA-256 checks protect immutable Volume copies:
 
-## Run
+- `landing/teds/raw/2024/<release>/<csv-sha256>/<file>.csv`
+- `landing/teds/labels/2024/<release>/<pdf-sha256>/<file>.pdf`
 
-1. Deploy the bundle to the intended target (`dev` or `prod`).
-2. In Databricks Jobs, open **`psychology-research-lab-ingest-teds-d`** and click **Run now**.
-3. Keep the release label `unversioned` for the current dataset snapshot so it matches the existing Bronze/Silver records. Choose another label only when intentionally treating different source bytes as a new snapshot.
+Paths sit beneath `/Volumes/<catalog>/<bronze-schema>/`. The raw directory also contains `acquisition.json`, recording URLs, checksums, sizes, and retrieval time. Task values supply exact directories and one shared release to downstream loaders. Reruns verify existing bytes and preserve original metadata.
 
-The acquisition task and ingestion tasks run together in one Databricks job. The bundle target supplies the catalog and Bronze schema, so a `dev` run writes under the dev schema and a `prod` run writes under the production schema. The job's run-as identity needs outbound access to SAMHSA and write permission on the target landing Volume.
+`source_release` defaults to `unversioned` for compatibility with existing receipts. Retain the original label for existing bytes. Optional `auto` derives a content-based label for fresh datasets; it cannot relabel already-ingested bytes. Changed labels within an existing release, schema drift, or existing cross-release checksum conflicts stop ingestion for review. Downloads update automatically; validation remains mandatory. Historical snapshots remain in tables, so reports must select release and checksum.
 
-## Immutable layout and safe reruns
-
-```text
-/Volumes/<catalog>/<bronze-schema>/landing/teds/raw/2024/<release>/<csv-sha256>/<source-file>.csv
-```
-
-The accompanying `acquisition.json` records the publisher page, direct download URL, retrieval timestamp, release label, archive checksum/size, and extracted CSV checksum/size. The timestamp is the UTC time this workflow first retrieves that checksum. On a rerun, the script uses the release/checksum path, verifies any existing CSV bytes before skipping the upload, and preserves the original metadata timestamp. It never overwrites a mismatched file.
-
-The acquisition notebook passes its exact directory, release label, CSV checksum, and original retrieval timestamp to the raw Bronze task as Databricks task values. The Bronze ingestion manifest independently records the ingested file's SHA-256, byte size, row counts, release, source-page URL, retrieval time, and ingestion receipt.
-
-The checksum verifies byte identity after download and upload; it does not establish publisher authenticity. The dataset version and publisher URL provide release provenance. Raw files remain ignored by Git.
-
-## Verification still required
-
-The Databricks acquisition task has not yet been run against SAMHSA from job compute. On the first dev run, verify the CSV and sidecar paths in the dev Volume and compare their reported sizes/checksums. Run the job again and confirm that upload is skipped after an exact checksum match and ingestion is idempotent. Record both Databricks run URLs on [issue #3](https://github.com/ps-research-org/psychology-research-lab/issues/3).
-
-See [TEDS-D landed-file ingestion](teds-ingestion.md) for the existing Bronze/Silver and retry contract.
+Run twice in dev to verify publisher access, discovered URLs, both landed files, counts, and idempotence before promotion. Live publisher access and Databricks execution must be verified from job compute; offline discovery tests use HTML fixtures.
