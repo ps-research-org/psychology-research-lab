@@ -13,10 +13,8 @@ venv/
 .databrickscfg
 .databricks/
 
-# Keep dataset directory placeholders, but exclude downloaded/generated files.
-/data/**
-!/data/**/
-!/data/**/.gitkeep
+# Local datasets are downloaded or generated, never committed.
+/data/
 
 # Generated artifacts
 outputs/
