@@ -1,4 +1,4 @@
-# Create-only DDL deployment
+# DDL deployment and change handling
 
 ## Triggers
 
@@ -13,9 +13,11 @@
 
 The job scans the complete deployed DDL tree and consults `<catalog>.<schema>._ddl_deployment_history`. A new object means a (file path, object type, object name) not yet recorded in that environment, not merely an addition in the last Git diff. Thus dev application never suppresses later prod application, a failed run can retry, and cumulative changes survive delayed workflow runs.
 
-The first run bootstraps all current DDL files. Previously applied objects are skipped. A changed file checksum reports known objects as `skipped_modified` without executing them. New objects appended to a combined file can be created, while existing objects are not modified. Renaming a file makes it a new path; an existing target object is adopted without replacement. Objects already present before automation are also adopted without comparing definitions. A missing object whose file is already recorded is not recreated automatically. These semantics do not provide migrations or drift repair.
+The first run bootstraps all current DDL files. Unchanged, previously applied objects are skipped. When a recorded DDL definition changes, views and SQL functions are applied with `CREATE OR REPLACE`. Tables are handled without replacing the table: the deployer compares the live schema with the DDL, then adds new columns only when they are appended after every existing column and the existing names and types are unchanged. This preserves the table and its data. A type change, removed or reordered column, or a new column inserted between existing columns fails with an explicit-migration error. Changing table or column comments alone updates the deployment receipt but does not modify those comments in the live table.
 
-All branch deployments share the dev schema and dev service principal. The first successfully applied version wins; an edited file will not update dev or prod automatically. GitHub serializes deployment chains, and the bundle job allows one run at a time. Do not run additional deployments outside this workflow concurrently against these shared paths. GitHub may coalesce pending runs; cumulative reconciliation applies files still present in the next branch snapshot. This is logical environment separation, not per-branch isolation.
+New objects appended to a combined file can be created. Renaming a file makes it a new path; an existing target object is adopted without comparing definitions. Objects already present before automation are also adopted without comparing definitions. A previously recorded object that has gone missing is recreated from its current DDL. This mechanism applies source changes; it is not a general drift detector and does not perform destructive schema migrations.
+
+All branch deployments share the dev schema and dev service principal. Each environment reconciles DDL changes independently. GitHub serializes deployment chains, and the bundle job allows one run at a time. Do not run additional deployments outside this workflow concurrently against these shared paths. GitHub may coalesce pending runs; cumulative reconciliation applies files still present in the next branch snapshot. This is logical environment separation, not per-branch isolation.
 
 ## File contract
 
@@ -27,7 +29,7 @@ CREATE VIEW IF NOT EXISTS IDENTIFIER(:catalog || '.' || :schema || '.object_name
 CREATE FUNCTION IF NOT EXISTS IDENTIFIER(:catalog || '.' || :schema || '.object_name') (...) RETURNS ... RETURN ...;
 ```
 
-The runner restricts the target to its environment and accepts multiple CREATE statements but rejects non-CREATE statements, OR REPLACE, and mismatched object folders. Each object gets its own deployment receipt, so a partial file failure can resume safely. This is a create-only policy check, not a complete SQL parser or sandbox: only trusted repository collaborators should push deployable branches. UDF support initially targets Unity Catalog SQL functions; external-language/runtime dependencies are not configured.
+The source files use `CREATE ... IF NOT EXISTS` as their declarative contract. At deployment time, changed views/functions are converted to `CREATE OR REPLACE`; tables use a constrained add-only schema reconciliation. The runner restricts targets to its environment and rejects non-CREATE statements and mismatched object folders. Each object gets its own deployment receipt, so a partial file failure can resume safely. This is a policy check, not a complete SQL parser or sandbox: only trusted repository collaborators should push deployable branches. UDF support initially targets Unity Catalog SQL functions; external-language/runtime dependencies are not configured.
 
 Default order is tables, functions, then views, sorted by path within a type. To declare a prerequisite (including cross-type dependencies), add a comment for each dependency:
 
@@ -35,7 +37,7 @@ Default order is tables, functions, then views, sorted by path within a type. To
 -- depends-on: src/sql/ddl/table/teds_d.sql
 ```
 
-Files are topologically sorted by their dependencies; statements within each file execute in written order. Missing prerequisites, cycles, and duplicate target names fail before creation. Object creation and history insertion are separate transactions; after a history-write failure, rerunning adopts the existing object and records it. A later failure leaves earlier successful creations in place; no automatic rollback or deletion occurs.
+Files are topologically sorted by their dependencies; statements within each file execute in written order. Missing prerequisites, cycles, and duplicate target names fail before creation. Object updates and history insertion are separate transactions. If a history write fails, rerunning safely retries the view/function replacement or compares the current table schema before adding columns. A later failure leaves earlier successful changes in place; no automatic rollback or deletion occurs.
 
 ## Prerequisites
 
@@ -45,4 +47,4 @@ For each environment's service principal: USE CATALOG, USE SCHEMA, CREATE TABLE 
 
 Schema creation is administrative setup separate from the source DDL registry. The deployment history table is the only additional internal table created by the runner. Source data is never uploaded by this workflow because `/data/` remains ignored and the bundle respects repository ignore rules.
 
-Implementation: `src/notebooks/helpers/ddl_deploy.py`, `src/notebooks/apply_new_ddl.py`, and `resources/apply_new_ddl.job.yml`. Local tests cover policy validation, dependencies, modification skipping, and adoption. Authenticated Databricks execution still needs verification in GitHub Actions.
+Implementation: `src/notebooks/helpers/ddl_deploy.py`, `src/notebooks/apply_new_ddl.py`, and `resources/apply_new_ddl.job.yml`. Local tests cover policy validation, dependencies, changed-DDL reconciliation, and adoption. Authenticated Databricks execution is verified by GitHub Actions for each deployment run.
