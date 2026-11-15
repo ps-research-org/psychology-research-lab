@@ -1,4 +1,4 @@
-CREATE TABLE IF NOT EXISTS IDENTIFIER(:catalog || '.' || :schema || '.bronze_teds_d_labels') (
+CREATE TABLE IF NOT EXISTS IDENTIFIER(:catalog || '.' || :bronze_schema || '.teds_d_labels') (
   `variable` STRING,
   `code` STRING,
   `label` STRING,
@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS IDENTIFIER(:catalog || '.' || :schema || '.bronze_ted
 USING DELTA
 COMMENT 'Extracted label values as strings with original-file provenance.';
 
-CREATE TABLE IF NOT EXISTS IDENTIFIER(:catalog || '.' || :schema || '.silver_teds_d_labels') (
+CREATE TABLE IF NOT EXISTS IDENTIFIER(:catalog || '.' || :silver_schema || '.teds_d_labels') (
   `variable` STRING,
   `code` INT,
   `label` STRING,
@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS IDENTIFIER(:catalog || '.' || :schema || '.silver_ted
 USING DELTA
 COMMENT 'Typed TEDS-D code mappings; logical key is release, variable and code.';
 
-CREATE TABLE IF NOT EXISTS IDENTIFIER(:catalog || '.' || :schema || '.teds_d_label_documents') (
+CREATE TABLE IF NOT EXISTS IDENTIFIER(:catalog || '.' || :bronze_schema || '.teds_d_label_documents') (
   source_release STRING,
   source_file STRING,
   source_sha256 STRING,

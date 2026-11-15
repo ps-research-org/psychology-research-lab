@@ -1,7 +1,7 @@
 {
   "version": "teds-d-quality-v1",
   "required_columns": "all",
-  "code_lookup_table": "silver_teds_d_labels",
+  "code_lookup_table": "teds_d_labels",
   "code_exempt_columns": ["CASEID", "CBSA2020"],
   "missing_codes": {},
   "max_invalid_rows": 0

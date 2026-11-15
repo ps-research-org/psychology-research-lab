@@ -1,3 +1,5 @@
+> Namespace update: use the [medallion migration guide](../medallion-migration.md) for current schema names, grants, and landing paths. Older examples below describe the previous single-schema layout.
+
 # TEDS-D substance profile view
 
 `workspace.psychology_lab_dev.silver_teds_d_substance_profile` is a long-form analytical view over admission substance fields `SUB1`, `SUB2`, and `SUB3`.

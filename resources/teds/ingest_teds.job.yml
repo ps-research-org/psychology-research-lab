@@ -7,9 +7,9 @@ resources:
       timeout_seconds: 3600
       parameters:
       - name: raw_source_directory
-        default: /Volumes/${var.catalog}/${var.schema}/landing/teds/raw/2024/
+        default: /Volumes/${var.catalog}/${var.bronze_schema}/landing/teds/raw/2024/
       - name: labels_source_directory
-        default: /Volumes/${var.catalog}/${var.schema}/landing/teds/labels/2024/
+        default: /Volumes/${var.catalog}/${var.bronze_schema}/landing/teds/labels/2024/
       - name: source_release
         default: teds-d-2024-puf-v1.0
       - name: source_retrieved_at
@@ -22,14 +22,14 @@ resources:
           base_parameters:
             source_root: ${workspace.file_path}
             catalog: ${var.catalog}
-            schema: ${var.schema}
+            schema: ${var.bronze_schema}
             source_directory: '{{job.parameters.raw_source_directory}}'
             source_release: '{{job.parameters.source_release}}'
             source_retrieved_at: '{{job.parameters.source_retrieved_at}}'
             run_id: '{{job.run_id}}'
-            target_table: bronze_teds_d
-            manifest_table: bronze_ingestion_manifest
-            batch_table: bronze_ingestion_batches
+            target_table: teds_d
+            manifest_table: ingestion_manifest
+            batch_table: ingestion_batches
             key_columns: '["DISYR", "CASEID"]'
             source_url: https://www.samhsa.gov/data/data-we-collect/teds-treatment-episode-data-set/datafiles
             expected_source_columns: '["DISYR", "CASEID", "STFIPS", "EDUC", "MARSTAT", "SERVICES", "DETCRIM", "LOS", "PSOURCE", "NOPRIOR", "ARRESTS", "EMPLOY", "METHUSE", "PSYPROB",
@@ -43,9 +43,10 @@ resources:
           notebook_path: ../../src/notebooks/helpers/codebook_ingest.py
           base_parameters:
             source_root: ${workspace.file_path}
-            target_table: bronze_teds_d_labels
+            target_table: teds_d_labels
             catalog: ${var.catalog}
-            schema: ${var.schema}
+            schema: ${var.bronze_schema}
+            silver_schema: ${var.silver_schema}
             source_directory: '{{job.parameters.labels_source_directory}}'
             source_release: '{{job.parameters.source_release}}'
             run_id: '{{job.run_id}}'
@@ -60,13 +61,14 @@ resources:
           base_parameters:
             source_root: ${workspace.file_path}
             catalog: ${var.catalog}
-            schema: ${var.schema}
-            source_table: bronze_teds_d
-            target_table: silver_teds_d
+            schema: ${var.silver_schema}
+            source_schema: ${var.bronze_schema}
+            source_table: teds_d
+            target_table: teds_d
             sql_file: src/sql/tasks/teds/ingest_teds_d_silver.sql
             quality_rules: src/quality/teds_d.json
             key_columns: '["DISYR", "CASEID"]'
-            batch_table: bronze_ingestion_batches
+            batch_table: ingestion_batches
             batch_id: '{{tasks.ingest_teds_d_bronze.values.batch_id}}'
             source_release: '{{tasks.ingest_teds_d_bronze.values.source_release}}'
 
@@ -78,13 +80,14 @@ resources:
           base_parameters:
             source_root: ${workspace.file_path}
             catalog: ${var.catalog}
-            schema: ${var.schema}
-            source_table: bronze_teds_d_labels
-            target_table: silver_teds_d_labels
+            schema: ${var.silver_schema}
+            source_schema: ${var.bronze_schema}
+            source_table: teds_d_labels
+            target_table: teds_d_labels
             sql_file: src/sql/tasks/teds/ingest_teds_d_labels_silver.sql
             quality_rules: src/quality/teds_d_labels.json
             key_columns: '["variable", "code"]'
             unique_per_release: 'true'
-            batch_table: bronze_ingestion_batches
+            batch_table: ingestion_batches
             batch_id: '{{tasks.ingest_teds_d_labels_bronze.values.batch_id}}'
             source_release: '{{tasks.ingest_teds_d_labels_bronze.values.source_release}}'

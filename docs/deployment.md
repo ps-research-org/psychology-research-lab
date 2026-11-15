@@ -1,3 +1,5 @@
+> Namespace update: use the [medallion migration guide](medallion-migration.md) for current schema names, grants, and landing paths. Older examples below describe the previous single-schema layout.
+
 # Databricks deployment setup
 
 ## Current state

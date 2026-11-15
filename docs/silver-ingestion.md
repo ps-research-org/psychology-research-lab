@@ -1,3 +1,5 @@
+> Namespace update: use the [medallion migration guide](medallion-migration.md) for current schema names, grants, and landing paths. Older examples below describe the previous single-schema layout.
+
 # Reusable Silver helper and TEDS-D SQL task
 
 `src/notebooks/helpers/silver_ingest.py` is both the reusable helper and its job notebook. The job task `ingest_teds_d_silver` follows `ingest_teds_d_labels_silver`, which follows the two Bronze tasks. The four-stage job has no schedule. Source/target names and the SQL task are fixed task configuration. Bronze supplies a completed batch ID through task values, and Silver reads each file checksum/count/release from the batch table; operators do not enter verification data.

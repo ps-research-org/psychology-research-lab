@@ -159,11 +159,12 @@ def bronze_record(row):
 
 
 def ingest_labels_to_bronze(spark, root, catalog, schema, directory, release, run_id,
-                            target_table='bronze_teds_d_labels'):
+                            target_table='teds_d_labels', silver_schema=None):
     from pyspark.sql import functions as F
     if not release.strip() or not run_id:
         raise ValueError('Source release and run ID are required')
-    for name in (catalog, schema, target_table):
+    silver_schema = silver_schema or schema
+    for name in (catalog, schema, silver_schema, target_table):
         if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', name):
             raise ValueError('Invalid catalog/schema/table')
     directory = Path(directory)
@@ -177,10 +178,10 @@ def ingest_labels_to_bronze(spark, root, catalog, schema, directory, release, ru
             f.dataType.simpleString() != ('timestamp' if f.name == '_ingested_at' else 'string')
             for f in target_fields):
         raise ValueError('Bronze labels schema differs from the all-string contract')
-    manifest = f'{catalog}.{schema}.bronze_ingestion_manifest'
-    batches = f'{catalog}.{schema}.bronze_ingestion_batches'
+    manifest = f'{catalog}.{schema}.ingestion_manifest'
+    batches = f'{catalog}.{schema}.ingestion_batches'
     for table in (manifest, batches): spark.table(table).limit(0).collect()
-    variables = {f.name for f in spark.table(f'{catalog}.{schema}.silver_teds_d').schema.fields
+    variables = {f.name for f in spark.table(f'{catalog}.{silver_schema}.teds_d').schema.fields
                  if not f.name.startswith('_')}
     rows = prepare_directory(directory, variables)
     missing = variables - {'CASEID', 'CBSA2020'} - {r['variable'] for r in rows}
@@ -232,15 +233,15 @@ def ingest_labels_to_bronze(spark, root, catalog, schema, directory, release, ru
 
 
 def run_job(spark, dbutils):
-    for name, default in dict(source_root='', catalog='workspace', schema='', source_directory='',
-                              source_release='', run_id='', target_table='bronze_teds_d_labels').items():
+    for name, default in dict(source_root='', catalog='workspace', schema='', silver_schema='', source_directory='',
+                              source_release='', run_id='', target_table='teds_d_labels').items():
         dbutils.widgets.text(name, default)
     args = {name: dbutils.widgets.get(name) for name in
-            ('source_root', 'catalog', 'schema', 'source_directory', 'source_release', 'run_id', 'target_table')}
+            ('source_root', 'catalog', 'schema', 'silver_schema', 'source_directory', 'source_release', 'run_id', 'target_table')}
     if not args['source_root'].startswith('/Workspace/'):
         raise ValueError('Expected deployed source root')
     result = ingest_labels_to_bronze(spark, args['source_root'], args['catalog'], args['schema'],
-                                    args['source_directory'], args['source_release'], args['run_id'], args['target_table'])
+                                    args['source_directory'], args['source_release'], args['run_id'], args['target_table'], args['silver_schema'])
     for key in ('batch_id', 'source_release', 'source_row_count', 'unique_files'):
         dbutils.jobs.taskValues.set(key=key, value=result[key])
     print(json.dumps(result))

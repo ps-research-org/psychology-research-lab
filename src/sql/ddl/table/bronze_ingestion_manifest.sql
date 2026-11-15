@@ -1,5 +1,5 @@
 -- One successful file receipt per target table, SHA-256, and release.
-CREATE TABLE IF NOT EXISTS IDENTIFIER(:catalog || '.' || :schema || '.bronze_ingestion_manifest') (
+CREATE TABLE IF NOT EXISTS IDENTIFIER(:catalog || '.' || :bronze_schema || '.ingestion_manifest') (
   target_table STRING COMMENT 'Fully qualified destination; receipt keys are scoped per target.',
   source_sha256 STRING COMMENT 'SHA-256 of original CSV bytes.',
   source_release STRING COMMENT 'Source dataset and codebook release identifier.',
@@ -17,7 +17,7 @@ COMMENT 'Successful CSV Bronze ingestion receipts; original retrieval time may b
 
 
 -- Complete directory snapshots, published only after all selected files succeed.
-CREATE TABLE IF NOT EXISTS IDENTIFIER(:catalog || '.' || :schema || '.bronze_ingestion_batches') (
+CREATE TABLE IF NOT EXISTS IDENTIFIER(:catalog || '.' || :bronze_schema || '.ingestion_batches') (
   batch_id STRING,
   target_table STRING,
   source_sha256 STRING,

@@ -237,7 +237,7 @@ def run_job(spark, dbutils):
 
     for name, default in {
         "source_root":"", "catalog":"workspace", "schema":"", "source_directory":"",
-        "target_table":"", "manifest_table":"bronze_ingestion_manifest", "batch_table":"bronze_ingestion_batches", "key_columns":"[]",
+        "target_table":"", "manifest_table":"ingestion_manifest", "batch_table":"ingestion_batches", "key_columns":"[]",
         "source_release":"", "source_url":"", "expected_source_columns":"",
         "source_retrieved_at":"", "run_id":""
     }.items():

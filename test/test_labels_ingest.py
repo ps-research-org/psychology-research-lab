@@ -52,7 +52,7 @@ class LabelTests(unittest.TestCase):
         ddl = (root / 'src/sql/ddl/table/mappings/teds_d_labels.sql').read_text()
         contracts = []
         for layer in ('bronze', 'silver'):
-            body = ddl.split("'." + layer + "_teds_d_labels') (", 1)[1].split(')', 1)[0]
+            body = ddl.split(":" + layer + "_schema || '.teds_d_labels') (", 1)[1].split(')', 1)[0]
             contracts.append(dict((name, kind.lower()) for name, kind in
                                   re.findall(r'`(\w+)` (STRING|INT|BIGINT|TIMESTAMP)', body)))
         self.assertEqual(validate_contract(*contracts, ['variable', 'code'])[:3], ['variable', 'code', 'label'])

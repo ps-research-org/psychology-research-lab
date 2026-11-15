@@ -14,8 +14,12 @@ variables:
   catalog:
     description: Existing writable Unity Catalog catalog; set before adding data tables.
     default: workspace
-  schema:
-    description: Target schema for DDL deployment and research tables.
+  bronze_schema:
+    description: Schema for raw data, landing files, and ingestion receipts.
+  silver_schema:
+    description: Schema for typed data, labels, and quality records.
+  gold_schema:
+    description: Schema for reporting views.
 
 # Each target has its own job and bundle state. Both use the same Free Edition workspace.
 targets:
@@ -32,7 +36,9 @@ targets:
     presets:
       name_prefix: '[dev ${workspace.current_user.short_name}] '
     variables:
-      schema: psychology_lab_dev
+      bronze_schema: bronze_dev
+      silver_schema: silver_dev
+      gold_schema: gold_dev
     run_as:
       service_principal_name: ${var.deployer_client_id}
 
@@ -43,6 +49,8 @@ targets:
     presets:
       name_prefix: '[prod] '
     variables:
-      schema: psychology_lab_prod
+      bronze_schema: bronze
+      silver_schema: silver
+      gold_schema: gold
     run_as:
       service_principal_name: ${var.deployer_client_id}

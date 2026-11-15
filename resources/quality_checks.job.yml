@@ -12,4 +12,6 @@ resources:
             base_parameters:
               source_root: ${workspace.file_path}
               catalog: ${var.catalog}
-              schema: ${var.schema}
+              bronze_schema: ${var.bronze_schema}
+              silver_schema: ${var.silver_schema}
+              gold_schema: ${var.gold_schema}

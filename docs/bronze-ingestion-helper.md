@@ -1,3 +1,5 @@
+> Namespace update: use the [medallion migration guide](medallion-migration.md) for current schema names, grants, and landing paths. Older examples below describe the previous single-schema layout.
+
 # Reusable CSV-to-Bronze helper
 
 `src/notebooks/helpers/bronze_ingest.py` exposes `ingest_csv_to_bronze`. It is independent of TEDS columns, years, keys, URLs, and table names. This same helper notebook is also the only ingestion job entry point; its guarded `run_job` ingests the selected directory using the shared per-file function. There is no separate driver notebook. TEDS columns, keys, release, URL, and target names are declared in `resources/teds/ingest_teds.job.yml`; there is no TEDS-specific Python wrapper.

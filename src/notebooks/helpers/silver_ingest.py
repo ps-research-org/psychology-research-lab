@@ -44,16 +44,17 @@ def task_file(root, relative):
 
 
 def ingest_to_silver(spark, root, catalog, schema, source_table, target_table,
-                     sql_file, source_sha256, source_release, key_columns, source_row_count=None, unique_per_release=False, quality_rules="", batch_id="", quality_tables=None):
+                     sql_file, source_sha256, source_release, key_columns, source_row_count=None, unique_per_release=False, quality_rules="", batch_id="", quality_tables=None, source_schema=None):
     from pyspark.sql import functions as F
-    for value in (catalog, schema, source_table, target_table):
+    source_schema = source_schema or schema
+    for value in (catalog, schema, source_schema, source_table, target_table):
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", value):
             raise ValueError("Catalog, schema, and table names must be simple identifiers")
-    if source_table == target_table: raise ValueError("Bronze and Silver tables must differ")
+    if source_schema == schema and source_table == target_table: raise ValueError("Bronze and Silver tables must differ")
     if not re.fullmatch(r"[0-9a-f]{64}", source_sha256): raise ValueError("Select one source SHA-256")
     if not source_release: raise ValueError("Select one source release")
     sql = task_file(root, sql_file).read_text()
-    source_name, target_name = f"{catalog}.{schema}.{source_table}", f"{catalog}.{schema}.{target_table}"
+    source_name, target_name = f"{catalog}.{source_schema}.{source_table}", f"{catalog}.{schema}.{target_table}"
     source_all = spark.table(source_name)
     target_all = spark.table(target_name)
     source_types = {f.name:f.dataType.simpleString() for f in source_all.schema}
@@ -128,14 +129,15 @@ def ingest_to_silver(spark, root, catalog, schema, source_table, target_table,
 
 
 def ingest_batch_to_silver(spark, root, catalog, schema, source_table, target_table,
-                           sql_file, batch_table, batch_id, source_release, key_columns, unique_per_release=False, quality_rules=""):
+                           sql_file, batch_table, batch_id, source_release, key_columns, unique_per_release=False, quality_rules="", source_schema=None):
     from pyspark.sql import functions as F
-    for name in (catalog,schema,source_table,target_table,batch_table):
+    source_schema = source_schema or schema
+    for name in (catalog,schema,source_schema,source_table,target_table,batch_table):
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*",name): raise ValueError("Invalid table identifier")
     if not re.fullmatch(r"[0-9a-f]{64}",batch_id): raise ValueError("Invalid upstream batch ID")
-    receipts = (spark.table(f"{catalog}.{schema}.{batch_table}")
+    receipts = (spark.table(f"{catalog}.{source_schema}.{batch_table}")
                 .where((F.col("batch_id") == batch_id) &
-                       (F.col("target_table") == f"{catalog}.{schema}.{source_table}"))
+                       (F.col("target_table") == f"{catalog}.{source_schema}.{source_table}"))
                 .orderBy("source_file").collect())
     if not receipts: raise ValueError("No completed Bronze file receipts for this batch")
     digests = [r.source_sha256 for r in receipts]
@@ -144,7 +146,7 @@ def ingest_batch_to_silver(spark, root, catalog, schema, source_table, target_ta
         raise ValueError("Batch release differs from the requested release")
     results = [ingest_to_silver(
         spark,root,catalog,schema,source_table,target_table,sql_file,
-        row.source_sha256,row.source_release,key_columns,row.source_row_count,unique_per_release,quality_rules,batch_id) for row in receipts]
+        row.source_sha256,row.source_release,key_columns,row.source_row_count,unique_per_release,quality_rules,batch_id,source_schema=source_schema) for row in receipts]
     return dict(status="completed",batch_id=batch_id,files_processed=len(results),
                 source_row_count=sum(r["source_row_count"] for r in results),
                 silver_row_count=sum(r["silver_row_count"] for r in results),
@@ -155,8 +157,8 @@ def ingest_batch_to_silver(spark, root, catalog, schema, source_table, target_ta
 def run_job(spark, dbutils):
     import json
     for name, default in {
-        "source_root":"", "catalog":"workspace", "schema":"", "source_table":"",
-        "target_table":"", "sql_file":"", "batch_id":"", "batch_table":"bronze_ingestion_batches",
+        "source_root":"", "catalog":"workspace", "schema":"", "source_schema":"", "source_table":"",
+        "target_table":"", "sql_file":"", "batch_id":"", "batch_table":"ingestion_batches",
         "source_release":"", "key_columns":"[]", "unique_per_release":"false", "quality_rules":""
     }.items():
         dbutils.widgets.text(name, default)
@@ -173,7 +175,7 @@ def run_job(spark, dbutils):
         spark, root, dbutils.widgets.get("catalog"), dbutils.widgets.get("schema"),
         dbutils.widgets.get("source_table"), dbutils.widgets.get("target_table"),
         dbutils.widgets.get("sql_file"), dbutils.widgets.get("batch_table"),
-        dbutils.widgets.get("batch_id"), dbutils.widgets.get("source_release"), keys, uniqueness == "true", dbutils.widgets.get("quality_rules"))
+        dbutils.widgets.get("batch_id"), dbutils.widgets.get("source_release"), keys, uniqueness == "true", dbutils.widgets.get("quality_rules"), source_schema=dbutils.widgets.get("source_schema"))
     dbutils.jobs.taskValues.set(key="silver_row_count",value=result["silver_row_count"])
     dbutils.jobs.taskValues.set(key="rows_added",value=result["rows_added"])
     print(json.dumps(result,indent=2))
