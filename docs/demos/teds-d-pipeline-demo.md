@@ -6,7 +6,7 @@ A 10–15 minute walkthrough for data-engineering interviews and research-method
 
 - Select the branch that has been deployed to dev and confirm the Databricks Actions run succeeded.
 - Use the dev GitHub environment and the workspace path in the current deployment docs.
-- Confirm the TEDS-D 2024 source and codebook already exist in the dev landing Volume. If demonstrating acquisition, use the manual acquisition workflow with ingestion turned off first.
+- Confirm the TEDS-D codebook exists in the dev landing Volume. The job acquires the raw TEDS-D source from SAMHSA as its first task.
 - Keep the report query filtered to the intended source release and checksum.
 - Have a second tab ready with the [pipeline architecture and data-quality runbook](../data-quality.md), [ingestion guide](../teds-ingestion.md), and [research results draft](../datasets/teds-d-results-draft.md).
 
@@ -18,20 +18,19 @@ Explain the descriptive research question and why the unit is a discharge record
 
 ### 2. Pipeline architecture (2 minutes)
 
-Show the GitHub repository and the four flat tasks in resources/teds/ingest_teds.job.yml:
+Show the GitHub repository and the five flat tasks in resources/teds/ingest_teds.job.yml:
 
-1. Raw TEDS-D CSV to string Bronze.
-2. Codebook PDF to label Bronze.
-3. Label mappings to typed Silver.
-4. Observation records to typed, validated Silver.
+1. Acquire the SAMHSA source into the environment's landing Volume.
+2. Raw TEDS-D CSV to string Bronze.
+3. Codebook PDF to label Bronze.
+4. Label mappings to typed Silver.
+5. Observation records to typed, validated Silver.
 
 Explain the medallion namespaces: workspace.bronze / silver / gold in prod and workspace.bronze_dev / silver_dev / gold_dev in dev. Landing files live in the matching bronze schema's landing Volume.
 
 ### 3. Provenance and repeatable acquisition (2 minutes)
 
-Show the manual Acquire TEDS-D source workflow and docs/teds-acquisition.md. Explain that the workflow downloads the public SAMHSA ZIP, hashes both the archive and extracted CSV, uploads to a release/checksum-specific Volume directory, and writes an acquisition sidecar. Raw data is never committed to Git. Re-running with the same bytes verifies the existing file and skips an overwrite.
-
-The optional ingestion checkbox should remain off unless the demo explicitly includes a dev job run. It is off by default.
+Show the acquisition notebook and docs/teds-acquisition.md. Explain that the first Databricks job task downloads the public SAMHSA ZIP, hashes both the archive and extracted CSV, uploads to a release/checksum-specific Volume directory, and writes an acquisition sidecar. Raw data is never committed to Git. Re-running with the same bytes verifies the existing file and skips an overwrite.
 
 ### 4. Bronze/Silver quality controls (3 minutes)
 

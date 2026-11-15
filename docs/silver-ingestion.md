@@ -2,7 +2,7 @@
 
 # Reusable Silver helper and TEDS-D SQL task
 
-`src/notebooks/helpers/silver_ingest.py` is both the reusable helper and its job notebook. The job task `ingest_teds_d_silver` follows `ingest_teds_d_labels_silver`, which follows the two Bronze tasks. The four-stage job has no schedule. Source/target names and the SQL task are fixed task configuration. Bronze supplies a completed batch ID through task values, and Silver reads each file checksum/count/release from the batch table; operators do not enter verification data.
+`src/notebooks/helpers/silver_ingest.py` is both the reusable helper and its job notebook. The job task `ingest_teds_d_silver` follows `ingest_teds_d_labels_silver`, which follows the Bronze tasks. The five-task job has no schedule. Source/target names and the SQL task are fixed task configuration. Bronze supplies a completed batch ID through task values, and Silver reads each file checksum/count/release from the batch table; operators do not enter verification data.
 
 The helper iterates the completed batch receipts, selecting one Bronze release and SHA-256 per file, verifies the schema against the deployed Silver table, and validates conversions and typed keys before writing. Each dataset supplies its reviewed SQL task; TEDS uses `src/sql/tasks/teds/ingest_teds_d_silver.sql`.
 

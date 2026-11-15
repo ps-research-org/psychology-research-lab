@@ -2,20 +2,24 @@ resources:
   jobs:
     ingest_teds_d:
       name: psychology-research-lab-ingest-teds-d
-      description: Load TEDS-D observations and label mappings through Bronze and typed Silver.
+      description: Acquire TEDS-D observations from SAMHSA, then load observations and labels through Bronze and typed Silver.
       max_concurrent_runs: 1
       timeout_seconds: 3600
       parameters:
-      - name: raw_source_directory
-        default: /Volumes/${var.catalog}/${var.bronze_schema}/landing/teds/raw/2024/
       - name: labels_source_directory
         default: /Volumes/${var.catalog}/${var.bronze_schema}/landing/teds/labels/2024/
-      # Optional free-form label shared by observations and labels; no version format required.
+      # Stable release label shared by acquired observations and their codebook labels.
       - name: source_release
-        default: unversioned
-      - name: source_retrieved_at
-        default: ''
+        default: TEDS-D-2024-DS0001-v1
       tasks:
+
+      - task_key: acquire_teds_d_source
+        notebook_task:
+          notebook_path: ../../src/notebooks/helpers/acquire_teds_d.py
+          base_parameters:
+            source_release: '{{job.parameters.source_release}}'
+            catalog: ${var.catalog}
+            bronze_schema: ${var.bronze_schema}
 
       - task_key: ingest_teds_d_bronze
         notebook_task:
@@ -24,20 +28,22 @@ resources:
             source_root: ${workspace.file_path}
             catalog: ${var.catalog}
             schema: ${var.bronze_schema}
-            source_directory: '{{job.parameters.raw_source_directory}}'
-            source_release: '{{job.parameters.source_release}}'
-            source_retrieved_at: '{{job.parameters.source_retrieved_at}}'
+            source_directory: '{{tasks.acquire_teds_d_source.values.raw_source_directory}}'
+            source_release: '{{tasks.acquire_teds_d_source.values.source_release}}'
+            source_retrieved_at: '{{tasks.acquire_teds_d_source.values.source_retrieved_at}}'
             run_id: '{{job.run_id}}'
             target_table: teds_d
             manifest_table: ingestion_manifest
             batch_table: ingestion_batches
             key_columns: '["DISYR", "CASEID"]'
-            source_url: https://www.samhsa.gov/data/data-we-collect/teds-treatment-episode-data-set/datafiles
+            source_url: https://www.samhsa.gov/data/data-we-collect/teds-treatment-episode-data-set/datafiles/teds-d-2024
             expected_source_columns: '["DISYR", "CASEID", "STFIPS", "EDUC", "MARSTAT", "SERVICES", "DETCRIM", "LOS", "PSOURCE", "NOPRIOR", "ARRESTS", "EMPLOY", "METHUSE", "PSYPROB",
               "PREG", "SEX", "VET", "LIVARAG", "DAYWAIT", "SERVICES_D", "REASON", "EMPLOY_D", "LIVARAG_D", "ARRESTS_D", "DSMCRIT", "AGE", "RACE", "ETHNIC", "DETNLF", "DETNLF_D", "PRIMINC",
               "SUB1", "SUB2", "SUB3", "SUB1_D", "SUB2_D", "SUB3_D", "ROUTE1", "ROUTE2", "ROUTE3", "FREQ1", "FREQ2", "FREQ3", "FREQ1_D", "FREQ2_D", "FREQ3_D", "FRSTUSE1", "FRSTUSE2",
               "FRSTUSE3", "HLTHINS", "PRIMPAY", "FREQ_ATND_SELF_HELP", "FREQ_ATND_SELF_HELP_D", "ALCFLG", "COKEFLG", "MARFLG", "HERFLG", "METHFLG", "OPSYNFLG", "PCPFLG", "HALLFLG", "MTHAMFLG",
               "AMPHFLG", "STIMFLG", "BENZFLG", "TRNQFLG", "BARBFLG", "SEDHPFLG", "INHFLG", "OTCFLG", "OTHERFLG", "DIVISION", "REGION", "IDU", "ALCDRUG", "CBSA2020"]'
+        depends_on:
+        - task_key: acquire_teds_d_source
 
       - task_key: ingest_teds_d_labels_bronze
         notebook_task:

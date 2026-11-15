@@ -35,8 +35,8 @@ A repository Actions variable named `DATABRICKS_DEPLOY_ENABLED` must be set to `
 - Pull requests to `main` run offline configuration and code checks.
 - Pushes to non-main branches deploy and apply DDL to dev.
 - Pushes/merges to `main` deploy and apply DDL to prod.
-- TEDS-D ingestion is not scheduled or run automatically on ordinary pushes. Use the manually triggered dev workflow for an integration run.
-- The separate **Acquire TEDS-D source** workflow is manually triggered and uses only the dev environment. See [TEDS-D acquisition](teds-acquisition.md).
+- TEDS-D ingestion is not scheduled or run automatically on ordinary pushes. Use **Run now** in Databricks Jobs, or manually dispatch the deployment workflow with its dev ingestion option for an integration run.
+- The first task in the Databricks `ingest_teds_d` job downloads TEDS-D into the target environment's landing Volume. See [TEDS-D acquisition](teds-acquisition.md).
 
 Databricks deployment and job execution use the service principal stored in the selected environment. Keep dev workspace paths and data under dev resources; keep production resources under prod. No credentials are needed for offline PR checks.
 

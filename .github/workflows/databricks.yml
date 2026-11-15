@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       run_ingestion:
-        description: Run TEDS-D raw data and labels through Bronze/Silver in dev and verify reruns
+        description: Acquire TEDS-D in Databricks, ingest raw data and labels in dev, and verify reruns
         type: boolean
         default: false
 
