@@ -1,16 +1,6 @@
-# Reporting view column names
+# View column reference
 
-All reporting views use descriptive snake_case output names. Source tables retain
-the original TEDS fields. These are output aliases; no ingestion changes are needed.
-
-The detailed labeled and substance-profile views retain category codes with a
-`_code` suffix. Their four demographic labels use `age_group`, `sex`, `race`,
-and `education`. The readable view substitutes labels for all retained categories,
-so those output names have no `_code` suffix. Provenance fields drop the leading
-underscore. The readable view still omits the substance detail/flag columns.
-
-Changing these view columns requires updating existing dashboard queries that use
-the old uppercase names. Run apply_new_ddl after deployment to replace the views.
+Published codebook meanings mapped to descriptive view aliases. Numeric categories use `_code`; readable fields contain labels. Source fields remain in Silver.
 
 | Source field | Readable/base name | Detailed code/identity column |
 | --- | --- | --- |
@@ -95,8 +85,3 @@ the old uppercase names. Run apply_new_ddl after deployment to replace the views
 | `_source_release` | `source_release` | `source_release` |
 | `_ingestion_run_id` | `ingestion_run_id` | `ingestion_run_id` |
 | `_ingested_at` | `ingested_at` | `ingested_at` |
-
-The table lists the naming convention for all source fields. Fields omitted from
-the readable view remain available only in the detailed views/source tables.
-`substances_used`, `substance_slot`, `substance_variable`, `substance_code`, and
-`substance_name` retain their existing descriptive names.
