@@ -66,6 +66,49 @@ class PlanTests(unittest.TestCase):
             self.assertEqual(spark.created,{"first","second"})
             self.assertEqual(len(spark.receipts),2)
 
+    def test_unchanged_missing_objects_recreated_with_history_intact(self):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+        for folder, kind in (("table", "TABLE"), ("view", "VIEW"), ("udf", "FUNCTION")):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as root:
+                # Same names in different medallion schemas must be checked separately.
+                self.write(root, folder, "objects", "\n".join(
+                    ddl(kind, "example").replace(":schema", f":{layer}_schema")
+                    for layer in ("bronze", "silver")))
+                entries = plan(root)
+                receipts = [SimpleNamespace(file_path=e["path"], file_sha256=e["sha256"],
+                                            object_kind=e["kind"], object_name=f"{layer}.example")
+                            for e, layer in zip(entries, ("bronze", "silver"))]
+                existing = {"workspace.silver.example"}
+                spark = MagicMock()
+                spark.catalog.tableExists.side_effect = lambda name: name in existing
+                spark.catalog.functionExists.side_effect = lambda name: name in existing
+                def execute(sql, args=None):
+                    result = MagicMock()
+                    result.collect.return_value = receipts[:] if sql.startswith("SELECT file_path") else []
+                    if sql.startswith(f"CREATE {kind} IF NOT EXISTS IDENTIFIER"):
+                        self.assertIn(":bronze_schema", sql)
+                        existing.add("workspace.bronze.example")
+                    if sql.startswith("INSERT INTO"):
+                        self.assertEqual(args["status"], "recreated_missing")
+                        receipts.append(SimpleNamespace(file_path=args["path"], file_sha256=args["checksum"],
+                                                        object_kind=args["kind"], object_name=args["name"]))
+                    return result
+                spark.sql.side_effect = execute
+                bindings = {"bronze_schema": "bronze", "silver_schema": "silver"}
+                results = apply(spark, root, "workspace", "bronze", "repair", schemas=bindings)
+                self.assertEqual([r["status"] for r in results], ["recreated_missing", "skipped_applied"])
+                self.assertEqual(len(receipts), 3)  # Prior receipts retained, repair recorded.
+                creation_calls = [sql for (sql,), kwargs in spark.sql.call_args_list
+                                  if sql.startswith(f"CREATE {kind} IF NOT EXISTS IDENTIFIER")]
+                self.assertEqual(len(creation_calls), 1)
+                spark.sql.reset_mock()
+                results = apply(spark, root, "workspace", "bronze", "retry", schemas=bindings)
+                self.assertEqual([r["status"] for r in results], ["skipped_applied", "skipped_applied"])
+                self.assertFalse(any(sql.startswith(f"CREATE {kind} IF NOT EXISTS IDENTIFIER")
+                                     for (sql,), kwargs in spark.sql.call_args_list))
+                self.assertEqual(len(receipts), 3)
+
     def test_reject_destructive_multi_statement_and_wrong_target(self):
         for sql in [ddl()+"DROP TABLE x;", ddl().replace("CREATE TABLE IF NOT EXISTS","CREATE OR REPLACE TABLE"),
                     ddl().replace(":schema", "'prod'"), "DROP TABLE x;", ddl("VIEW")]:

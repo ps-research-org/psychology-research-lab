@@ -2,7 +2,7 @@ resources:
   jobs:
     apply_new_ddl:
       name: psychology-research-lab-create-new-ddl
-      description: Create new table, view, and SQL UDF definitions; skip previously applied files.
+      description: Apply table, view, and SQL UDF definitions; recreate missing objects and skip unchanged existing objects.
       max_concurrent_runs: 1
       timeout_seconds: 900
       parameters:
