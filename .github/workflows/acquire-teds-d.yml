@@ -48,7 +48,8 @@ jobs:
         run: |
           test -n "$DATABRICKS_CLIENT_ID" || { echo 'Missing DATABRICKS_CLIENT_ID variable'; exit 1; }
           test -n "$DATABRICKS_CLIENT_SECRET" || { echo 'Missing DATABRICKS_CLIENT_SECRET secret'; exit 1; }
-          databricks current-user me --output json
+          identity="$(databricks current-user me --output json | python -c 'import json,sys; d=json.load(sys.stdin); print(d.get("applicationId") or d.get("userName", ""))')"
+          test "$identity" = "$DATABRICKS_CLIENT_ID" || { echo 'Databricks identity does not match the dev service principal'; exit 1; }
       - name: Acquire immutable source into the dev Volume
         id: acquire
         env:
