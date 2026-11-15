@@ -46,11 +46,12 @@ Run the TEDS job in dev, then rerun it. Compare file checksums/receipts, Silver 
 Example provenance query:
 
 ```sql
-SELECT source_release, source_sha256, source_row_count, bronze_row_count,
-       status, first_seen_at, last_seen_at
+SELECT target_table, source_release, source_sha256, source_file, source_url,
+       source_retrieved_at, file_size_bytes, source_row_count, bronze_row_count,
+       ingestion_run_id, recorded_at
 FROM workspace.bronze.ingestion_manifest
-WHERE target_table LIKE '%teds_d%'
-ORDER BY last_seen_at DESC;
+WHERE target_table = 'workspace.bronze.teds_d'
+ORDER BY recorded_at DESC;
 ```
 
 Use bronze_dev in place of bronze for a dev query, and confirm actual column names with the deployed DDL before presenting.
