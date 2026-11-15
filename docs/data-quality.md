@@ -12,7 +12,7 @@ CSV → raw Bronze → labels Bronze → labels Silver → validated raw Silver
                               data_quality_runs + quarantine_records
 ```
 
-Both Silver tasks call the same validation helper. The four tasks remain flat siblings in `resources/ingest_teds.job.yml`; raw Silver depends on labels Silver so it can check source codes against the correct release's reference mappings.
+Both Silver tasks call the same validation helper. The four tasks remain flat siblings in `resources/teds/ingest_teds.job.yml`; raw Silver depends on labels Silver so it can check source codes against the correct release's reference mappings.
 
 The initial blocking threshold is **zero invalid rows per file**. Every selected Bronze row is classified. If any row is invalid, persist the rejected rows and quality summary, then fail before that file's Silver merge. Valid rows in the same file are held too. This prevents an unnoticed change in research denominators. Earlier files or earlier tasks may already have committed; the workflow is not one cross-table transaction.
 

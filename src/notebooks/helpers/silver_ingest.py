@@ -34,10 +34,11 @@ def validate_contract(source_types, target_types, key_columns):
 
 def task_file(root, relative):
     path = Path(relative)
-    if path.is_absolute() or ".." in path.parts or path.parts[:3] != ("src", "sql", "tasks") or path.suffix != ".sql":
+    base = Path("src/sql/tasks")
+    if path.is_absolute() or ".." in path.parts or path.parts[:len(base.parts)] != base.parts or path.suffix != ".sql":
         raise ValueError("SQL task must be a file under src/sql/tasks")
     resolved = (Path(root) / path).resolve()
-    resolved.relative_to(Path(root).resolve() / "src/sql/tasks")
+    resolved.relative_to(Path(root).resolve() / base)
     if not resolved.is_file(): raise ValueError("SQL task file not found")
     return resolved
 

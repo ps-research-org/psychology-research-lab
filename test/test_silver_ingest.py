@@ -31,20 +31,22 @@ class SilverTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path=Path(d)/"src/sql/tasks/valid.sql";path.parent.mkdir(parents=True);path.write_text("SELECT 1")
             self.assertEqual(task_file(d,"src/sql/tasks/valid.sql"),path.resolve())
+            teds_path=Path(d)/"src/sql/tasks/teds/valid.sql";teds_path.parent.mkdir(parents=True);teds_path.write_text("SELECT 1")
+            self.assertEqual(task_file(d,"src/sql/tasks/teds/valid.sql"),teds_path.resolve())
             for relative in ["/tmp/evil.sql","src/sql/tasks/../evil.sql","src/sql/ddl/evil.sql","src/sql/tasks/missing.sql"]:
                 with self.assertRaises(ValueError):task_file(d,relative)
 
     def test_teds_sql_covers_destination_and_dependency(self):
         root=Path(__file__).resolve().parents[1]
-        ddl=(root/"src/sql/ddl/table/teds_d.sql").read_text().split("'.silver_teds_d'",1)[1]
+        ddl=(root/"src/sql/ddl/table/teds/teds_d.sql").read_text().split("'.silver_teds_d'",1)[1]
         fields=re.findall(r'^  `([^`]+)` (INT|BIGINT|STRING|TIMESTAMP)',ddl,re.M)
-        sql=(root/"src/sql/tasks/ingest_teds_d_silver.sql").read_text()
+        sql=(root/"src/sql/tasks/teds/ingest_teds_d_silver.sql").read_text()
         projection=re.findall(r'AS `(\w+)`',sql)
         self.assertEqual(projection,[name for name,kind in fields if not name.startswith("_")])
         for name,kind in fields:
             if not name.startswith("_"):
                 self.assertIn(f"TRY_CAST(NULLIF(TRIM(`{name}`), '') AS {kind})",sql)
-        job=yaml.safe_load((root/"resources/ingest_teds.job.yml").read_text())["resources"]["jobs"]["ingest_teds_d"]
+        job=yaml.safe_load((root/"resources/teds/ingest_teds.job.yml").read_text())["resources"]["jobs"]["ingest_teds_d"]
         tasks={t["task_key"]:t for t in job["tasks"]}
         self.assertEqual(tasks["ingest_teds_d_silver"]["depends_on"],[{"task_key":"ingest_teds_d_labels_silver"}])
         self.assertEqual({p["name"] for p in job["parameters"]},

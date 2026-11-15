@@ -1,4 +1,4 @@
--- depends-on: src/sql/ddl/table/teds_d.sql
+-- depends-on: src/sql/ddl/table/teds/teds_d.sql
 -- depends-on: src/sql/ddl/table/mappings/teds_d_labels.sql
 
 CREATE VIEW IF NOT EXISTS IDENTIFIER(:catalog || '.' || :schema || '.silver_teds_d_labeled')

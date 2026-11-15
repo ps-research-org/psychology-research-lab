@@ -50,7 +50,7 @@ try:
                             qualified['source'], qualified['target'], digest, release, digest, count,
                             qualified['runs'], qualified['quarantine'])
         before = spark.table(qualified['target']).where(F.col('_source_sha256') == digest).count()
-        sql = (Path(root) / 'src/sql/tasks/ingest_teds_d_labels_silver.sql').read_text()
+        sql = (Path(root) / 'src/sql/tasks/teds/ingest_teds_d_labels_silver.sql').read_text()
         spark.sql(sql, args=dict(source_table=qualified['source'], target_table=qualified['target'],
                                 source_sha256=digest, source_release=release)).collect()
         after = spark.table(qualified['target']).where(F.col('_source_sha256') == digest).count()
