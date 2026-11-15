@@ -20,3 +20,11 @@ Results are descriptive associations. Selection, repeated events, coarsened/swap
 Original v1.0 reconciliation targets: 278,988 justice referrals, 123,449 unknown referrals, 614,138 completions, and 218,164 transfers. Refresh totals for revised bytes; do not treat historical counts as validation requirements for every revision.
 
 Sources: [SAMHSA codebook v1.0](https://www.samhsa.gov/data/system/files/media-puf-file/TEDS-D-2024-DS0001-info-codebook_v1_0.pdf) and [TEDS files](https://www.samhsa.gov/data/data-we-collect/teds-treatment-episode-data-set/datafiles).
+
+## Mentor feedback questions
+
+1. Is justice versus other known referral clinically meaningful, or should individual referral pathways be primary?
+2. Should all seven discharge reasons be primary, with completion only a secondary summary?
+3. Which admission-time variables and service settings are appropriate for descriptive stratification, given timing and missingness?
+4. Should mixed exact-day/interval LOS remain categorical, and what would justify an ordinal model?
+5. What sensitivity checks and small-cell safeguards are needed before sharing subgroup results?

@@ -35,3 +35,24 @@ databricks bundle run -t dev ingest_teds_d
 Authenticate as the intended principal. Offline checks cannot verify cloud grants or execution. Verify dev ingestion twice: counts and checksums should reconcile and the repeat should add zero rows. Record run URLs on the relevant issue; historical verification evidence remains in Git history and issues.
 
 For an unfinished migration from `psychology_lab_dev/prod`, copy landing files into the matching Bronze Volume, rebuild and compare release/checksum counts, then switch dashboards. Retain old schemas and audit history until verified. Redeploying old code does not roll back data.
+
+## Engineering demo (10 minutes)
+
+Use dev, one fixed source snapshot, and aggregate output. Trace SAMHSA → immutable Volume files → string Bronze and receipts → codebook/observation Silver with validation → Gold summaries. The five ingestion tasks and failure/recovery contract are in [ingestion](teds-ingestion.md).
+
+1. **Source and provenance (2 min):** show the YAML-supplied URL, acquisition checksums/sidecar, shared release, and exact landed directories. Raw files stay outside Git.
+2. **Successful ingestion (2 min):** run `databricks bundle run -t dev ingest_teds_d`; show the completed batch, matching source/Bronze/Silver counts, and one selected release/checksum.
+3. **Controlled failure (2 min):** run `databricks bundle run -t dev quality_checks`. Explain the synthetic invalid records, quarantine with zero Silver writes for the blocked file, corrected-source load, and unchanged retry. The notebook cleans up its disposable tables; use its assertions/run evidence.
+4. **Safe rerun (2 min):** rerun ingestion for unchanged bytes and the same release. Show checksum verification, skipped completed receipts, stable counts, and zero additional Silver rows. If discovery selects revised bytes, that is a new snapshot, not an idempotence test; pause and review it.
+5. **Deployment and interpretation (2 min):** show PR checks, feature→dev/main→prod deployment, DDL handling, and the Gold denominator/reporting-status fields. Describe discharge events and unweighted associations; do not infer treatment effects.
+
+Capture commit, environment, job/run URLs, release/checksums, counts, quality status, and rows added for a repeatable handoff. If a task fails, use the recovery steps before retrying; a repair of an older run can retain older parameters.
+
+### Recorded evidence
+
+| Evidence | Verified scope |
+| --- | --- |
+| [Real-data workflow 43628775933](https://github.com/ps-research-org/psychology-research-lab/actions/runs/43628775933), commit `bf9319d` | 1,284,867 observation rows and 522 mappings reconciled; the repeat added zero rows to both Silver targets |
+| [Dev workflow 43760451850](https://github.com/ps-research-org/psychology-research-lab/actions/runs/43760451850), commit `58a50be` | DDL, smoke test, and synthetic quality-check job passed; real-data ingestion was skipped |
+
+These are historical run evidence, not a new validation of the current acquisition path or latest report snapshot. The original real-data run predates the current schema layout. Refresh the report against an explicitly selected current release/checksum before publishing.
