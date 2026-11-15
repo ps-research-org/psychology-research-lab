@@ -45,7 +45,7 @@ try:
         # Test the importable quality module and the production SQL, not notebook imports.
         source = spark.table(qualified['source']).where(F.col('_source_sha256') == digest)
         types = {f.name: f.dataType.simpleString() for f in spark.table(qualified['target']).schema.fields}
-        rules = load_rules(root, 'src/quality/teds_d_labels.json', [n for n in types if not n.startswith('_')])
+        rules = load_rules(root, 'config/data_quality/teds_d_labels.json', [n for n in types if not n.startswith('_')])
         validate_and_record(spark, source, types, ['variable', 'code'], rules, {}, {},
                             qualified['source'], qualified['target'], digest, release, digest, count,
                             qualified['runs'], qualified['quarantine'])

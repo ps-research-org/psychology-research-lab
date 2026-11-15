@@ -9,10 +9,10 @@ INTEGER_TYPES = {'tinyint', 'smallint', 'int', 'bigint'}
 
 def load_rules(root, relative, columns):
     path = Path(relative)
-    if path.is_absolute() or '..' in path.parts or path.parts[:2] != ('src', 'quality') or path.suffix != '.json':
-        raise ValueError('Quality rules must be a JSON file under src/quality')
+    if path.is_absolute() or '..' in path.parts or path.parts[:2] != ('config', 'data_quality') or path.suffix != '.json':
+        raise ValueError('Quality rules must be a JSON file under config/data_quality')
     resolved = (Path(root) / path).resolve()
-    resolved.relative_to(Path(root).resolve() / 'src/quality')
+    resolved.relative_to(Path(root).resolve() / 'config/data_quality')
     rules = json.loads(resolved.read_text())
     allowed = {'version', 'required_columns', 'code_lookup_table', 'code_exempt_columns',
                'missing_codes', 'positive_columns', 'nonnegative_columns', 'max_invalid_rows'}

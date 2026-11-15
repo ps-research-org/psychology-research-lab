@@ -15,7 +15,7 @@ for node in module.body:
         break
     body.append(node)
 exec(compile(ast.Module(body=body, type_ignores=[]), str(PATH), 'exec'), namespace)
-PAGE = namespace['SOURCE_PAGE_URL']
+PAGE = 'https://www.samhsa.gov/test-listing'
 
 class Response(io.BytesIO):
     def geturl(self):
@@ -47,7 +47,7 @@ class DiscoveryTests(unittest.TestCase):
             self.discover(['/a/' + name, '/b/' + name, '/TEDS-D-2024-DS0001-info-codebook_v1_0.pdf'])
 
     def test_invalid_listing_rejected(self):
-        for page in ['http://www.samhsa.gov/files', 'https://evil.example/files']:
+        for page in ['', '   ', 'http://www.samhsa.gov/files', 'https://evil.example/files']:
             with self.assertRaises(ValueError):
                 namespace['discover_sources'](page)
 
@@ -62,3 +62,13 @@ class DiscoveryTests(unittest.TestCase):
             target.write_bytes(b'changed')
             with self.assertRaises(RuntimeError):
                 namespace['copy_immutable'](source, target, digest)
+
+    def test_acquire_requires_explicit_url(self):
+        import inspect
+        signature = inspect.signature(namespace['acquire'])
+        self.assertIs(signature.parameters['source_page_url'].default, inspect.Parameter.empty)
+        with self.assertRaises(TypeError):
+            namespace['acquire']('unversioned', 'workspace', 'bronze_dev')
+        with self.assertRaisesRegex(ValueError, 'source_page_url is required'):
+            namespace['acquire']('unversioned', 'workspace', 'bronze_dev', '')
+        self.assertNotIn('https://', PATH.read_text())
