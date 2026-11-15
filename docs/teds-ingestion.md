@@ -1,3 +1,5 @@
+> Namespace update: use the [medallion migration guide](medallion-migration.md) for current schema names, grants, and landing paths. Older examples below describe the previous single-schema layout.
+
 # TEDS-D landed-file ingestion — tickets #3 and #4
 
 ## Scope and execution
@@ -8,7 +10,7 @@ Default dev source: `/Volumes/workspace/psychology_lab_dev/landing/teds/raw/2024
 
 Pushes deploy the job and manifest DDL without loading data. Manually dispatch **Databricks CI and deployment** on the feature branch with **run_ingestion** checked to load dev, then immediately rerun expecting `skipped_already_loaded`. Alternatively run the deployed `psychology-research-lab-ingest-teds-d` job in Databricks Jobs. There is no schedule or automatic prod ingestion.
 
-The Run now form exposes raw_source_directory, labels_source_directory, source_release, and optional source_retrieved_at, with defaults for the uploaded release. Operators do not enter checksums or expected counts. Bronze measures each CSV, stores a completed batch snapshot in bronze_ingestion_batches, and passes only its batch ID to Silver as a task value. The input must stay in the target environment's Volume and remain immutable during execution. A computed checksum identifies content and detects changes; it is not proof of publisher authenticity without an independently trusted reference.
+The Run now form exposes raw_source_directory, labels_source_directory, source_release, and optional source_retrieved_at, with defaults for the uploaded directories and `unversioned` as the source label. `source_release` accepts any stable label; a TEDS version number is not required. Retain the original label when retrying already-ingested files. Operators do not enter checksums or expected counts. Bronze measures each CSV, stores a completed batch snapshot in bronze_ingestion_batches, and passes only its batch ID to Silver as a task value. The input must stay in the target environment's Volume and remain immutable during execution. A computed checksum identifies content and detects changes; it is not proof of publisher authenticity without an independently trusted reference.
 
 ## Provenance
 

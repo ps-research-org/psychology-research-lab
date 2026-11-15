@@ -3,7 +3,7 @@
 
 -- Long form: one row per discharge episode and admission-substance slot.
 -- Keep code 1 (None) and -9 (missing/unknown) visible with their source labels.
-CREATE VIEW IF NOT EXISTS IDENTIFIER(:catalog || '.' || :schema || '.silver_teds_d_substance_profile')
+CREATE VIEW IF NOT EXISTS IDENTIFIER(:catalog || '.' || :gold_schema || '.teds_d_substance_profile')
 AS
 WITH substance_slots AS (
   SELECT
@@ -11,7 +11,7 @@ WITH substance_slots AS (
     'primary' AS substance_slot,
     'SUB1' AS substance_variable,
     t.SUB1 AS substance_code
-  FROM IDENTIFIER(:catalog || '.' || :schema || '.silver_teds_d_labeled') AS t
+  FROM IDENTIFIER(:catalog || '.' || :silver_schema || '.teds_d_labeled') AS t
 
   UNION ALL
 
@@ -20,7 +20,7 @@ WITH substance_slots AS (
     'secondary' AS substance_slot,
     'SUB2' AS substance_variable,
     t.SUB2 AS substance_code
-  FROM IDENTIFIER(:catalog || '.' || :schema || '.silver_teds_d_labeled') AS t
+  FROM IDENTIFIER(:catalog || '.' || :silver_schema || '.teds_d_labeled') AS t
 
   UNION ALL
 
@@ -29,13 +29,13 @@ WITH substance_slots AS (
     'tertiary' AS substance_slot,
     'SUB3' AS substance_variable,
     t.SUB3 AS substance_code
-  FROM IDENTIFIER(:catalog || '.' || :schema || '.silver_teds_d_labeled') AS t
+  FROM IDENTIFIER(:catalog || '.' || :silver_schema || '.teds_d_labeled') AS t
 )
 SELECT
   s.*,
   labels.label AS substance_name
 FROM substance_slots AS s
-LEFT JOIN IDENTIFIER(:catalog || '.' || :schema || '.silver_teds_d_labels') AS labels
+LEFT JOIN IDENTIFIER(:catalog || '.' || :silver_schema || '.teds_d_labels') AS labels
   ON labels._source_release = s._source_release
   AND labels.variable = s.substance_variable
   AND labels.code = s.substance_code;

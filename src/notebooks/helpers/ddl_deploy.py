@@ -6,7 +6,7 @@ from pathlib import Path
 KINDS = {"table": "TABLE", "view": "VIEW", "udf": "FUNCTION"}
 TARGET = re.compile(
     r"^CREATE\s+(TABLE|VIEW|FUNCTION)\s+IF\s+NOT\s+EXISTS\s+"
-    r"IDENTIFIER\s*\(\s*:catalog\s*\|\|\s*'\.'\s*\|\|\s*:schema"
+    r"IDENTIFIER\s*\(\s*:catalog\s*\|\|\s*'\.'\s*\|\|\s*:(schema|bronze_schema|silver_schema|gold_schema)"
     r"\s*\|\|\s*'\.([A-Za-z_][A-Za-z0-9_]*)'\s*\)", re.I)
 
 
@@ -233,14 +233,15 @@ def plan(root):
             for statement in parts:
                 match = TARGET.match(statement)
                 if not match or match[1].upper() != kind:
-                    raise ValueError(f"{relative}: every statement must be CREATE {kind} IF NOT EXISTS IDENTIFIER(:catalog || '.' || :schema || '.name')")
-                name = match[2]
+                    raise ValueError(f"{relative}: every statement must be CREATE {kind} IF NOT EXISTS IDENTIFIER(:catalog || '.' || :<layer>_schema || '.name')")
+                name = match[3]
+                schema_parameter = match[2]
                 namespace = "function" if kind == "FUNCTION" else "relation"
-                key = (namespace, name.lower())
+                key = (namespace, schema_parameter, name.lower())
                 if key in objects: raise ValueError(f"Duplicate target object: {name}")
                 if name.lower() == "_ddl_deployment_history": raise ValueError("Reserved deployment history name")
                 objects.add(key)
-                entries.append(dict(path=relative, kind=kind, name=name, sql=statement,
+                entries.append(dict(path=relative, kind=kind, name=name, schema_parameter=schema_parameter, sql=statement,
                                     sha256=hashlib.sha256(sql.encode()).hexdigest()))
             files[relative] = dict(entries=entries, dependencies=dependencies)
     ordered, visiting, visited = [], set(), set()
@@ -255,13 +256,21 @@ def plan(root):
     return ordered
 
 
-def apply(spark, root, catalog, schema, commit):
-    for value in (catalog, schema):
+def apply(spark, root, catalog, schema, commit, schemas=None):
+    bindings = {"schema": schema, **(schemas or {})}
+    for value in (catalog, *bindings.values()):
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", value):
             raise ValueError("Catalog/schema must be simple SQL identifiers")
     entries = plan(root)  # Validate every file before any remote mutation.
+    layer_values = [bindings[k] for k in ("bronze_schema", "silver_schema", "gold_schema") if k in bindings]
+    if len(set(layer_values)) != len(layer_values):
+        raise ValueError("Medallion layers must use distinct schemas")
+    for parameter in {entry["schema_parameter"] for entry in entries}:
+        if parameter not in bindings:
+            raise ValueError(f"Missing schema binding: {parameter}")
+    for target_schema in set(bindings.values()):
+        spark.sql(f"DESCRIBE SCHEMA `{catalog}`.`{target_schema}`").collect()
     namespace = f"`{catalog}`.`{schema}`"
-    spark.sql(f"DESCRIBE SCHEMA {namespace}").collect()  # One-time schema provisioning is an admin task.
     history = f"{namespace}.`_ddl_deployment_history`"
     spark.sql(f"""CREATE TABLE IF NOT EXISTS {history} (
         file_path STRING, file_sha256 STRING, object_kind STRING, object_name STRING,
@@ -271,23 +280,25 @@ def apply(spark, root, catalog, schema, commit):
                for r in spark.sql(f"SELECT file_path, file_sha256, object_kind, object_name FROM {history}").collect()}
     result = []
     for entry in entries:
-        receipt_key = (entry["path"], entry["kind"], entry["name"].lower())
+        target_schema = bindings[entry["schema_parameter"]]
+        object_name = entry["name"] if entry["schema_parameter"] == "schema" else f"{target_schema}.{entry['name']}"
+        receipt_key = (entry["path"], entry["kind"], object_name.lower())
         previously_applied = receipt_key in applied
         changed = previously_applied and applied[receipt_key] != entry["sha256"]
         if previously_applied and not changed:
             result.append(dict(path=entry["path"], name=entry["name"], status="skipped_applied"))
             continue
-        full_name = f"{catalog}.{schema}.{entry['name']}"
+        full_name = f"{catalog}.{target_schema}.{entry['name']}"
         exists = (spark.catalog.functionExists(full_name) if entry["kind"] == "FUNCTION"
                   else spark.catalog.tableExists(full_name))
         if changed and exists and entry["kind"] == "TABLE":
             status = _reconcile_table(spark, entry, full_name)
         elif changed and exists:
             statement = _replace_statement(entry["sql"], entry["kind"])
-            spark.sql(statement, args={"catalog": catalog, "schema": schema}).collect()
+            spark.sql(statement, args={"catalog": catalog, **bindings}).collect()
             status = "replaced"
         elif not exists:
-            spark.sql(entry["sql"], args={"catalog": catalog, "schema": schema}).collect()
+            spark.sql(entry["sql"], args={"catalog": catalog, **bindings}).collect()
             status = "created" if not previously_applied else "recreated_missing"
         else:
             status = "adopted_existing"
@@ -295,7 +306,7 @@ def apply(spark, root, catalog, schema, commit):
         spark.sql(f"""INSERT INTO {history} VALUES
             (:path, :checksum, :kind, :name, :commit, :status, current_timestamp())""",
             args={"path":entry["path"], "checksum":entry["sha256"], "kind":entry["kind"],
-                  "name":entry["name"], "commit":commit, "status":status})
+                  "name":object_name, "commit":commit, "status":status})
         applied[receipt_key] = entry["sha256"]
         result.append(dict(path=entry["path"], name=entry["name"], status=status))
     return result

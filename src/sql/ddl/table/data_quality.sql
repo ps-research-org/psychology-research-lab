@@ -1,4 +1,4 @@
-CREATE TABLE IF NOT EXISTS IDENTIFIER(:catalog || '.' || :schema || '.data_quality_runs') (
+CREATE TABLE IF NOT EXISTS IDENTIFIER(:catalog || '.' || :silver_schema || '.data_quality_runs') (
   validation_id STRING,
   batch_id STRING,
   source_table STRING,
@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS IDENTIFIER(:catalog || '.' || :schema || '.data_quali
 USING DELTA
 COMMENT 'Per-file validation results. Input count equals valid plus quarantined row counts.';
 
-CREATE TABLE IF NOT EXISTS IDENTIFIER(:catalog || '.' || :schema || '.quarantine_records') (
+CREATE TABLE IF NOT EXISTS IDENTIFIER(:catalog || '.' || :silver_schema || '.quarantine_records') (
   validation_id STRING,
   source_table STRING,
   target_table STRING,

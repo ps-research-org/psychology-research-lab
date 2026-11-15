@@ -8,7 +8,7 @@
 -- type conversion and code validation belong in the Bronze-to-Silver task.
 -- CSV structural errors still require explicit handling at ingestion.
 -- IF NOT EXISTS is non-destructive; it does not migrate an existing table.
-CREATE TABLE IF NOT EXISTS IDENTIFIER(:catalog || '.' || :schema || '.bronze_teds_d') (
+CREATE TABLE IF NOT EXISTS IDENTIFIER(:catalog || '.' || :bronze_schema || '.teds_d') (
   `DISYR` STRING COMMENT 'Discharge year; 2024 in the initial release.',
   `CASEID` STRING COMMENT 'Release-specific record identifier, not a person identifier. Pair with DISYR and source release.',
   `STFIPS` STRING COMMENT 'Reporting jurisdiction FIPS code; absent jurisdictions do not imply zero activity.',
@@ -102,7 +102,7 @@ COMMENT 'TEDS-D public-use discharge episode records. Source codes retained; CAS
 -- Preserve known nonresponse codes (e.g. -9); derive research flags separately.
 -- Numeric codes such as AGE and LOS remain categories, not literal measurements.
 -- IF NOT EXISTS is non-destructive; it does not migrate an existing table.
-CREATE TABLE IF NOT EXISTS IDENTIFIER(:catalog || '.' || :schema || '.silver_teds_d') (
+CREATE TABLE IF NOT EXISTS IDENTIFIER(:catalog || '.' || :silver_schema || '.teds_d') (
   `DISYR` INT COMMENT 'Discharge year; 2024 in the initial release.',
   `CASEID` BIGINT COMMENT 'Release-specific record identifier, not a person identifier. Pair with DISYR and source release.',
   `STFIPS` INT COMMENT 'Reporting jurisdiction FIPS code; absent jurisdictions do not imply zero activity.',

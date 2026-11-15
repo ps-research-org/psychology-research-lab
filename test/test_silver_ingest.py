@@ -38,7 +38,7 @@ class SilverTests(unittest.TestCase):
 
     def test_teds_sql_covers_destination_and_dependency(self):
         root=Path(__file__).resolve().parents[1]
-        ddl=(root/"src/sql/ddl/table/teds/teds_d.sql").read_text().split("'.silver_teds_d'",1)[1]
+        ddl=(root/"src/sql/ddl/table/teds/teds_d.sql").read_text().split(":silver_schema || '.teds_d'",1)[1]
         fields=re.findall(r'^  `([^`]+)` (INT|BIGINT|STRING|TIMESTAMP)',ddl,re.M)
         sql=(root/"src/sql/tasks/teds/ingest_teds_d_silver.sql").read_text()
         projection=re.findall(r'AS `(\w+)`',sql)
@@ -53,6 +53,6 @@ class SilverTests(unittest.TestCase):
                          {"raw_source_directory","labels_source_directory","source_release","source_retrieved_at"})
         settings=tasks["ingest_teds_d_silver"]["notebook_task"]["base_parameters"]
         self.assertEqual(settings["batch_id"],"{{tasks.ingest_teds_d_bronze.values.batch_id}}")
-        self.assertEqual(settings["batch_table"],"bronze_ingestion_batches")
+        self.assertEqual(settings["batch_table"],"ingestion_batches")
 
 if __name__ == "__main__":unittest.main()

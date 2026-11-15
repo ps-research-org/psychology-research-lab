@@ -6,10 +6,10 @@ import uuid
 from datetime import datetime, timezone
 from pyspark.sql import functions as F
 
-for name, default in {'source_root': '', 'catalog': 'workspace', 'schema': ''}.items():
+for name, default in {'source_root': '', 'catalog': 'workspace', 'bronze_schema': '', 'silver_schema': '', 'gold_schema': ''}.items():
     dbutils.widgets.text(name, default)
-root, catalog, schema = [dbutils.widgets.get(n) for n in ('source_root', 'catalog', 'schema')]
-assert root.startswith('/Workspace/') and schema == 'psychology_lab_dev', 'Synthetic quality checks run only in dev'
+root, catalog, bronze_schema, schema = [dbutils.widgets.get(n) for n in ('source_root', 'catalog', 'bronze_schema', 'silver_schema')]
+assert root.startswith('/Workspace/') and (bronze_schema, schema, dbutils.widgets.get('gold_schema')) == ('bronze_dev', 'silver_dev', 'gold_dev'), 'Synthetic quality checks run only in dev'
 sys.path.insert(0, root + '/src/notebooks')
 from pathlib import Path
 from helpers.quality import classify, load_rules, validate_and_record
@@ -19,9 +19,9 @@ names = {kind: f'_quality_check_{suffix}_{kind}' for kind in ('source', 'target'
 qualified = {kind: f'{catalog}.{schema}.{name}' for kind, name in names.items()}
 created = []
 try:
-    for kind, template in [('source', 'bronze_teds_d_labels'), ('target', 'silver_teds_d_labels'),
-                           ('runs', 'data_quality_runs'), ('quarantine', 'quarantine_records')]:
-        spark.sql(f'CREATE TABLE {qualified[kind]} LIKE {catalog}.{schema}.{template}').collect()
+    for kind, template in [('source', f'{bronze_schema}.teds_d_labels'), ('target', f'{schema}.teds_d_labels'),
+                           ('runs', f'{schema}.data_quality_runs'), ('quarantine', f'{schema}.quarantine_records')]:
+        spark.sql(f'CREATE TABLE {qualified[kind]} LIKE {catalog}.{template}').collect()
         created.append(qualified[kind])
     now = datetime.now(timezone.utc)
     bad_sha, good_sha = 'a' * 64, 'b' * 64

@@ -1,3 +1,5 @@
+> Namespace update: use the [medallion migration guide](medallion-migration.md) for current schema names, grants, and landing paths. Older examples below describe the previous single-schema layout.
+
 # Validation and quarantine — issue #5
 
 Validation checks whether a row satisfies its table and dataset contract. Quarantine is a durable holding table for rejected rows, with their original values and the reasons they failed. It is not a correction, deletion, or an additional analytical population.
