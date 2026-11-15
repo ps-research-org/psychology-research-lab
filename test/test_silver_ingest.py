@@ -50,7 +50,7 @@ class SilverTests(unittest.TestCase):
         tasks={t["task_key"]:t for t in job["tasks"]}
         self.assertEqual(tasks["ingest_teds_d_silver"]["depends_on"],[{"task_key":"ingest_teds_d_labels_silver"}])
         self.assertEqual({p["name"] for p in job["parameters"]},
-                         {"raw_source_directory","labels_source_directory","source_release","source_retrieved_at"})
+                         {"labels_source_directory","source_release"})
         settings=tasks["ingest_teds_d_silver"]["notebook_task"]["base_parameters"]
         self.assertEqual(settings["batch_id"],"{{tasks.ingest_teds_d_bronze.values.batch_id}}")
         self.assertEqual(settings["batch_table"],"ingestion_batches")

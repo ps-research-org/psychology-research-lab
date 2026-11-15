@@ -28,7 +28,13 @@ class MedallionTests(unittest.TestCase):
 
     def test_job_tasks_route_to_their_layers(self):
         job = yaml.safe_load((ROOT / 'resources/teds/ingest_teds.job.yml').read_text())['resources']['jobs']['ingest_teds_d']
+        tasks = {task['task_key']: task for task in job['tasks']}
+        acquisition = tasks['acquire_teds_d_source']['notebook_task']['base_parameters']
+        self.assertEqual(acquisition['catalog'], '${var.catalog}')
+        self.assertEqual(acquisition['bronze_schema'], '${var.bronze_schema}')
         for task in job['tasks']:
+            if task['task_key'] == 'acquire_teds_d_source':
+                continue
             params = task['notebook_task']['base_parameters']
             layer = 'silver' if task['task_key'].endswith('_silver') else 'bronze'
             self.assertEqual(params['schema'], '${var.' + layer + '_schema}')

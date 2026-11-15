@@ -57,7 +57,13 @@ class LabelTests(unittest.TestCase):
                                   re.findall(r'`(\w+)` (STRING|INT|BIGINT|TIMESTAMP)', body)))
         self.assertEqual(validate_contract(*contracts, ['variable', 'code'])[:3], ['variable', 'code', 'label'])
         job = yaml.safe_load((root / 'resources/teds/ingest_teds.job.yml').read_text())['resources']['jobs']['ingest_teds_d']
-        raw_bronze, bronze, raw_silver, silver = job['tasks']
+        tasks = {task['task_key']: task for task in job['tasks']}
+        acquire = tasks['acquire_teds_d_source']
+        raw_bronze = tasks['ingest_teds_d_bronze']
+        bronze = tasks['ingest_teds_d_labels_bronze']
+        raw_silver = tasks['ingest_teds_d_silver']
+        silver = tasks['ingest_teds_d_labels_silver']
+        self.assertEqual(raw_bronze['depends_on'], [{'task_key': acquire['task_key']}])
         self.assertEqual(bronze['depends_on'], [{'task_key': raw_bronze['task_key']}])
         self.assertEqual(raw_silver['depends_on'], [{'task_key': silver['task_key']}])
         self.assertEqual(silver['depends_on'], [{'task_key': bronze['task_key']}])
