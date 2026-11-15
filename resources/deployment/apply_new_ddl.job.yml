@@ -11,7 +11,7 @@ resources:
       tasks:
         - task_key: apply_new_ddl
           notebook_task:
-            notebook_path: ../src/notebooks/apply_new_ddl.py
+            notebook_path: ../../src/notebooks/deployment/apply_new_ddl.py
             base_parameters:
               source_root: ${workspace.file_path}
               catalog: ${var.catalog}

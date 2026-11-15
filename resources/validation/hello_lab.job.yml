@@ -12,7 +12,7 @@ resources:
         - task_key: hello_lab
           # No cluster configuration: the notebook runs on serverless compute.
           notebook_task:
-            notebook_path: ../src/notebooks/hello_lab.py
+            notebook_path: ../../src/notebooks/validation/hello_lab.py
             base_parameters:
               environment: ${bundle.target}
               catalog: ${var.catalog}
