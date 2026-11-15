@@ -62,4 +62,4 @@ jobs:
           SOURCE_RETRIEVED_AT: ${{ steps.acquire.outputs.source_retrieved_at }}
           SOURCE_RELEASE: ${{ inputs.source_release }}
         run: |
-          databricks bundle run -t dev ingest_teds_d --params "raw_source_directory=$RAW_SOURCE_DIRECTORY,source_release=$SOURCE_RELEASE,source_retrieved_at=$SOURCE_RETRIEVED_AT"
+          databricks bundle run -t dev --params "raw_source_directory=$RAW_SOURCE_DIRECTORY,source_release=$SOURCE_RELEASE,source_retrieved_at=$SOURCE_RETRIEVED_AT" ingest_teds_d
