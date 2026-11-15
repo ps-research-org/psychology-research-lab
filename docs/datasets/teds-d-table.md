@@ -2,8 +2,8 @@
 
 | Layer | DDL | Source column types |
 |---|---|---|
-| Bronze | `src/sql/ddl/table/teds_d.sql` | All 76 source fields are STRING (unbounded Databricks text) |
-| Silver | `src/sql/ddl/table/teds_d.sql` | CASEID is BIGINT; the other 75 source fields are INT |
+| Bronze | `src/sql/ddl/table/teds/teds_d.sql` | All 76 source fields are STRING (unbounded Databricks text) |
+| Silver | `src/sql/ddl/table/teds/teds_d.sql` | CASEID is BIGINT; the other 75 source fields are INT |
 
 Both are managed Delta tables with identical source column names/order and five provenance columns. Provenance fields remain STRING, except `_ingested_at`, which is TIMESTAMP in both layers. Silver carries the original ingestion metadata forward; it does not replace the original ingestion timestamp with the transformation time.
 
@@ -18,7 +18,7 @@ from pathlib import Path
 
 # Point to the SQL file in your checked-out/deployed workspace source tree.
 # The file contains both CREATE statements; execute them individually.
-ddl = Path("<path-to-source>/src/sql/ddl/table/teds_d.sql").read_text()
+ddl = Path("<path-to-source>/src/sql/ddl/table/teds/teds_d.sql").read_text()
 from helpers.ddl_deploy import statements  # Add src/notebooks to sys.path first.
 for statement in statements(ddl):
     spark.sql(statement, args={"catalog": "<existing-catalog>", "schema": "psychology_lab_dev"})

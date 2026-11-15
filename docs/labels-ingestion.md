@@ -10,9 +10,9 @@ After deployment, run **psychology-research-lab-ingest-teds-d** in Jobs (the dev
 The unified job runs raw Bronze first, then these labels stages. Its raw Silver task follows labels Silver so code membership can be checked:
 
 1. `ingest_teds_d_labels_bronze` extracts PDF/CSV mappings into `workspace.psychology_lab_dev.bronze_teds_d_labels`. All extracted fields are STRING; `_ingested_at` is an audit TIMESTAMP, matching the observation Bronze convention.
-2. `ingest_teds_d_labels_silver` calls the shared `silver_ingest.py` helper with `src/sql/tasks/ingest_teds_d_labels_silver.sql`. It converts code/page to INT and published frequency/file size to BIGINT, writing `workspace.psychology_lab_dev.silver_teds_d_labels`.
+2. `ingest_teds_d_labels_silver` calls the shared `silver_ingest.py` helper with `src/sql/tasks/teds/ingest_teds_d_labels_silver.sql`. It converts code/page to INT and published frequency/file size to BIGINT, writing `workspace.psychology_lab_dev.silver_teds_d_labels`.
 
-Both tables are declared together in `src/sql/ddl/table/mappings/teds_d_labels.sql`. DDL deployment creates new tables before ingestion; it does not automatically run ingestion on each push. The former `teds_d_labels` table, if already deployed, is retained without further writes; query the new Silver table.
+Both tables are declared together in `src/sql/ddl/table/mappings/teds_d_labels.sql`. Label mappings live under the shared table-level `mappings/` folder. TEDS-specific tables, views, task SQL, and job resources live in their corresponding `teds/` folders; the codebook parser and optional AI parser live with the shared notebook helpers. DDL deployment creates new tables before ingestion; it does not automatically run ingestion on each push. The former `teds_d_labels` table, if already deployed, is retained without further writes; query the new Silver table.
 
 - PDF: the pinned pypdf dependency extracts text; a TEDS-specific parser reads frequency tables, handles wrapped labels and multi-page tables, and reconciles published totals.
 - CSV: supply exactly `variable,code,label` as the header. Codes are text. This supports reviewed mappings exported from other extraction tools.
@@ -44,7 +44,7 @@ LEFT JOIN workspace.psychology_lab_dev.silver_teds_d_labels l
 
 ## Optional AI review path
 
-The optional `src/notebooks/helpers/labels_ai_parse.py` notebook can be run separately in Databricks for experiments. It is not a task in the four-stage ingestion job. Set its `catalog`, `schema`, `source_directory`, `source_release` and `run_id` widgets to call Databricks `ai_parse_document` v2 for PDFs. It saves JSON/provenance in `teds_d_label_documents` with `pending_review` or `parse_error`; it never promotes mappings. Availability and SQL errors fail visibly.
+The optional `src/notebooks/helpers/labels_ai_parse.py` notebook can be run separately in Databricks for experiments. It is not a task in the four-stage ingestion job. Set its `catalog`, `schema`, `source_directory`, `source_release` and `run_id` widgets to call Databricks `ai_parse_document` v2 for PDFs. It saves JSON/provenance in `teds_d_label_documents` with `pending_review` or `parse_error`; it never promotes mappings.
 
 AI output is not automatically converted into approved labels. Inspect the JSON and source pages, then export verified mappings to a CSV in a separate labels directory and set `labels_source_directory` to that directory when running the unified job. The TEDS PDF already works through deterministic extraction, so AI is optional for this release.
 

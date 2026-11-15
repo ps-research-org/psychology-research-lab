@@ -21,7 +21,7 @@ All branch deployments share the dev schema and dev service principal. Each envi
 
 ## File contract
 
-Place one or more SQL object definitions per file in `src/sql/ddl/table`, `view`, or `udf`. Every statement must use the object type matching its folder and one of these create-only forms:
+Place one or more SQL object definitions per file in `src/sql/ddl/table`, `view`, or `udf`. Dataset-specific definitions can live in a subfolder such as `src/sql/ddl/table/teds`. Every statement must use the object type matching its folder and one of these create-only forms:
 
 ```sql
 CREATE TABLE IF NOT EXISTS IDENTIFIER(:catalog || '.' || :schema || '.object_name') ...;
@@ -34,7 +34,7 @@ The source files use `CREATE ... IF NOT EXISTS` as their declarative contract. A
 Default order is tables, functions, then views, sorted by path within a type. To declare a prerequisite (including cross-type dependencies), add a comment for each dependency:
 
 ```sql
--- depends-on: src/sql/ddl/table/teds_d.sql
+-- depends-on: src/sql/ddl/table/teds/teds_d.sql
 ```
 
 Files are topologically sorted by their dependencies; statements within each file execute in written order. Missing prerequisites, cycles, and duplicate target names fail before creation. Object updates and history insertion are separate transactions. If a history write fails, rerunning safely retries the view/function replacement or compares the current table schema before adding columns. A later failure leaves earlier successful changes in place; no automatic rollback or deletion occurs.

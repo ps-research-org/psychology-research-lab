@@ -1,4 +1,4 @@
--- depends-on: src/sql/ddl/view/teds_d_labeled.sql
+-- depends-on: src/sql/ddl/view/teds/teds_d_labeled.sql
 -- depends-on: src/sql/ddl/table/mappings/teds_d_labels.sql
 
 -- Long form: one row per discharge episode and admission-substance slot.

@@ -36,7 +36,7 @@ Inspect notebook output for checksum, input/output counts, and status. First loa
 
 ## TEDS workflow stages
 
-`resources/ingest_teds.job.yml` defines one bundle job, `ingest_teds_d`, displayed as `psychology-research-lab-ingest-teds-d`. Run it with `databricks bundle run -t dev ingest_teds_d`.
+`resources/teds/ingest_teds.job.yml` defines one bundle job, `ingest_teds_d`, displayed as `psychology-research-lab-ingest-teds-d`. Run it with `databricks bundle run -t dev ingest_teds_d`.
 
 All four tasks are siblings in its `tasks` list:
 

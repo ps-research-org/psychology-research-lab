@@ -35,4 +35,4 @@ GROUP BY substance_name, REASON
 ORDER BY substance_name, REASON;
 ```
 
-The DDL is in `src/sql/ddl/view/teds_d_substance_profile.sql`. The create-only DDL deployment discovers it automatically. After deployment, validate in dev before production promotion.
+The DDL is in `src/sql/ddl/view/teds/teds_d_substance_profile.sql`. The DDL deployer discovers it automatically from the existing view directory. After deployment, validate in dev before production promotion.
