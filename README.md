@@ -1,57 +1,49 @@
-## Medallion namespaces
-
-Production: `workspace.bronze.<table>`, `workspace.silver.<table>`, and
-`workspace.gold.<view>`. Dev: `workspace.bronze_dev`, `workspace.silver_dev`, and
-`workspace.gold_dev`. Layer prefixes are removed from table names.
-See [migration and one-time setup](docs/medallion-migration.md) before deployment.
-
 # Psychology Research Lab
 
-A workspace for psychology research projects and reproducible data pipelines.
+A workspace for clinically relevant psychology research and reproducible data engineering. The first project analyzes the SAMHSA Treatment Episode Data Set—Discharges (TEDS-D), 2024 Public Use File, with a descriptive focus on referral source and discharge outcomes.
 
-## Goals
+## Current project
 
-- Investigate meaningful psychology research questions.
-- Build reliable data pipelines with Python, SQL, and Databricks.
-- Document research methods, engineering decisions, and results.
+The TEDS-D pipeline lands immutable source files in a Unity Catalog Volume, loads raw CSV and codebook mappings into Bronze, validates and types data into Silver, and publishes descriptive Gold views.
 
-## Structure
+- [Research assessment, methods, and limitations](docs/datasets/assessments/teds-d-assessment.md)
+- [Results draft](docs/datasets/teds-d-results-draft.md)
+- [Readable TEDS-D view](docs/datasets/teds-d-readable-view.md)
+- [Referral outcome views](docs/datasets/teds-d-referral-outcomes.md)
+- [Engineering demo guide](docs/demos/teds-d-pipeline-demo.md)
+
+## Run and operate
+
+- [Databricks deployment setup](docs/deployment.md)
+- [Medallion schemas and one-time workspace setup](docs/medallion-migration.md)
+- [TEDS-D acquisition workflow](docs/teds-acquisition.md)
+- [TEDS-D ingestion and provenance](docs/teds-ingestion.md)
+- [Reusable Bronze loader](docs/bronze-ingestion-helper.md)
+- [Silver ingestion and typing](docs/silver-ingestion.md)
+- [Validation, quarantine, and recovery](docs/data-quality.md)
+- [DDL deployment](docs/ddl-deployment.md)
+
+Branches deploy to the dev target; main deploys to prod. Pull requests run offline checks. TEDS ingestion is manually triggered. The two targets use separate schemas, service principals, and landing Volumes in one Databricks Free Edition workspace; this is logical environment separation, not separate account-level isolation.
+
+## Repository layout
 
 ```text
 projects/                 Individual research projects
 src/
-├── notebooks/            Databricks job notebooks
-│   └── helpers/          Shared Python helpers
+├── notebooks/            Databricks job notebooks and shared helpers
+├── quality/              Dataset validation rules
 └── sql/
-    ├── ddl/
-    │   ├── table/        Table definitions
-    │   ├── view/         View definitions
-    │   └── udf/          User-defined function definitions
-    ├── tasks/            SQL executed by job tasks
-    └── utils/            Shared ingestion and manifest SQL
+    ├── ddl/              Tables, views, and UDFs
+    ├── tasks/             SQL run by job tasks
+    └── utils/             Shared ingestion SQL
+scripts/                  Repository and acquisition utilities
 test/                     Automated tests
-docs/                     Research and technical documentation
-data/                     Local data (excluded from Git)
+docs/                     Research methods and technical runbooks
+data/                     Local source data; raw files are excluded from Git
 ```
 
-## Getting started
+## Research and data practices
 
-This repository includes a Databricks deployment shell and a serverless smoke-test notebook. Research pipelines have not been added yet.
+TEDS-D rows represent discharge records, not unique people. The PUF is unweighted and does not support causal claims about referral source and treatment outcomes. Use counts and outcome-specific denominators, preserve unknown categories, and report the data coverage and limitations.
 
-See [deployment setup](docs/deployment.md) for dev/prod identities, GitHub environment secrets, and first deployment. Deployment requires configured environment credentials and DATABRICKS_DEPLOY_ENABLED=true.
-
-Keep credentials, personal information, and raw research data out of Git. Document each dataset's source and permitted use within its project.
-
-## GitHub and deployment
-
-Repository: https://github.com/ps-research-org/psychology-research-lab
-
-Pull requests run offline validation. Branch pushes deploy dev; merges/pushes to `main` deploy prod. New table, view, and UDF DDL files are applied once per environment. See [create-only DDL deployment](docs/ddl-deployment.md).
-
-See [dataset file layout](docs/data-layout.md) for the shared `raw/` and `labels/` convention.
-
-See [validation and quarantine](docs/data-quality.md) for quality rules, audit queries, and safe recovery.
-
-[Readable TEDS-D reporting view](docs/datasets/teds-d-readable-view.md): one row per episode with labels replacing category codes.
-
-[Reporting view column names](docs/view-column-names.md): descriptive aliases and source-field mappings.
+Keep credentials and raw research files out of Git. Each source snapshot records its URL, release label, retrieval timestamp when known, SHA-256 checksum, file size, row counts, and ingestion receipt. See the dataset assessment and acquisition/ingestion guides before adding another release.
