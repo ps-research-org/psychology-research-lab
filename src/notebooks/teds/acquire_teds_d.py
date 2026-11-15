@@ -1,7 +1,9 @@
 # Databricks notebook source
-"""Acquire the public TEDS-D 2024 CSV into the target environment's UC Volume."""
+"""Discover and acquire the public TEDS-D 2024 CSV and codebook into the target environment's UC Volume."""
 
 import hashlib
+from html.parser import HTMLParser
+from urllib.parse import urljoin, urlparse
 import json
 import re
 import shutil
@@ -12,9 +14,74 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
 SOURCE_PAGE_URL = "https://www.samhsa.gov/data/data-we-collect/teds-treatment-episode-data-set/datafiles/teds-d-2024"
-DOWNLOAD_URL = "https://www.samhsa.gov/data/system/files/media-puf-file/TEDS-D-2024-DS0001-bndl-data-csv_v1_0.zip"
 MAX_DOWNLOAD_BYTES = 2 * 1024 * 1024 * 1024
 CHUNK_SIZE = 1024 * 1024
+
+
+class Links(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            self.links.extend(value for key, value in attrs if key == "href" and value)
+
+
+def discover_sources(page_url, year="2024"):
+    """Resolve the newest matching CSV bundle and codebook linked by SAMHSA.
+
+    Use the publisher's dataset page or an actual HTML directory listing. A bare
+    storage prefix without a listing cannot be enumerated over HTTP.
+    """
+    parsed = urlparse(page_url)
+    if parsed.scheme != "https" or parsed.hostname != "www.samhsa.gov":
+        raise ValueError("Source listing must be an HTTPS www.samhsa.gov URL.")
+    request = urllib.request.Request(page_url, headers={"User-Agent": "psychology-research-lab/1.0"})
+    with urllib.request.urlopen(request, timeout=90) as response:
+        if urlparse(response.geturl()).hostname != parsed.hostname:
+            raise ValueError("Source listing redirected to another host.")
+        html = response.read(4 * 1024 * 1024 + 1)
+    if len(html) > 4 * 1024 * 1024:
+        raise ValueError("Source listing is too large.")
+    parser = Links()
+    parser.feed(html.decode("utf-8"))
+    found = {"data": [], "labels": []}
+    for href in parser.links:
+        url = urljoin(page_url, href)
+        parts = urlparse(url)
+        if parts.scheme != "https" or parts.hostname != parsed.hostname:
+            continue
+        name = PurePosixPath(parts.path).name
+        for kind, suffix in (("data", r"bndl-data-csv"), ("labels", r"info-codebook")):
+            match = re.fullmatch(rf"TEDS-D-{year}-DS0001-{suffix}_v(\d+(?:_\d+)*)\.(?:zip|pdf)", name, re.I)
+            if match and name.lower().endswith(".zip" if kind == "data" else ".pdf"):
+                found[kind].append((tuple(map(int, match[1].split("_"))), url))
+    selected = {}
+    for kind, candidates in found.items():
+        if not candidates:
+            raise RuntimeError(f"No matching TEDS-D {year} {kind} link found at {page_url}.")
+        version = max(version for version, url in candidates)
+        urls = {url for candidate_version, url in candidates if candidate_version == version}
+        if len(urls) != 1:
+            raise RuntimeError(f"Ambiguous latest {kind} links: {sorted(urls)}")
+        selected[kind] = urls.pop()
+    return selected
+
+
+def download(url, destination):
+    request = urllib.request.Request(url, headers={"User-Agent": "psychology-research-lab/1.0"})
+    size = 0
+    with urllib.request.urlopen(request, timeout=90) as response, destination.open("wb") as target:
+        final = urlparse(response.geturl())
+        if final.scheme != "https" or final.hostname != "www.samhsa.gov":
+            raise ValueError("Download redirected outside the publisher host.")
+        for chunk in iter(lambda: response.read(CHUNK_SIZE), b""):
+            size += len(chunk)
+            if size > MAX_DOWNLOAD_BYTES:
+                raise RuntimeError("Download exceeds the 2 GiB safety limit.")
+            target.write(chunk)
+    return size
 
 
 def sha256_file(path):
@@ -61,13 +128,14 @@ def existing_metadata(path):
         raise RuntimeError("Existing acquisition metadata could not be read.") from error
 
 
-def acquire(source_release, catalog, bronze_schema):
+def acquire(source_release, catalog, bronze_schema, source_page_url=SOURCE_PAGE_URL):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}", source_release) or source_release in {".", ".."}:
         raise ValueError("source_release may contain letters, numbers, dots, underscores, and hyphens only.")
     for identifier in (catalog, bronze_schema):
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", identifier):
             raise ValueError("Catalog and schema must be simple Unity Catalog identifiers.")
 
+    sources = discover_sources(source_page_url)
     volume_root = Path(f"/Volumes/{catalog}/{bronze_schema}/landing/teds/raw/2024")
     retrieved_at = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
@@ -76,20 +144,13 @@ def acquire(source_release, catalog, bronze_schema):
     with tempfile.TemporaryDirectory(prefix="teds-d-acquire-") as temporary:
         work = Path(temporary)
         archive_path = work / "source.zip"
-        request = urllib.request.Request(
-            DOWNLOAD_URL,
-            headers={"User-Agent": "psychology-research-lab/1.0 (public dataset acquisition)"},
-        )
-        archive_size = 0
-        with urllib.request.urlopen(request, timeout=90) as response, archive_path.open("wb") as target:
-            while True:
-                chunk = response.read(CHUNK_SIZE)
-                if not chunk:
-                    break
-                archive_size += len(chunk)
-                if archive_size > MAX_DOWNLOAD_BYTES:
-                    raise RuntimeError("Downloaded archive exceeds the 2 GiB safety limit.")
-                target.write(chunk)
+        archive_size = download(sources["data"], archive_path)
+        labels_path = work / PurePosixPath(urlparse(sources["labels"]).path).name
+        download(sources["labels"], labels_path)
+        with labels_path.open("rb") as source:
+            if source.read(5) != b"%PDF-":
+                raise RuntimeError("The codebook download is not a PDF.")
+        labels_sha = sha256_file(labels_path)
 
         archive_sha = sha256_file(archive_path)
         try:
@@ -113,6 +174,11 @@ def acquire(source_release, catalog, bronze_schema):
 
         csv_size = csv_path.stat().st_size
         csv_sha = sha256_file(csv_path)
+        if source_release == "auto":
+            source_release = "2024-" + hashlib.sha256((csv_sha + labels_sha).encode()).hexdigest()
+        labels_directory = Path(f"/Volumes/{catalog}/{bronze_schema}/landing/teds/labels/2024") / source_release / labels_sha
+        labels_directory.mkdir(parents=True, exist_ok=True)
+        copy_immutable(labels_path, labels_directory / labels_path.name, labels_sha)
         target_directory = volume_root / source_release / csv_sha
         target_directory.mkdir(parents=True, exist_ok=True)
         csv_destination = target_directory / csv_name
@@ -128,8 +194,10 @@ def acquire(source_release, catalog, bronze_schema):
         else:
             metadata = {
                 "source_release": source_release,
-                "source_page_url": SOURCE_PAGE_URL,
-                "download_url": DOWNLOAD_URL,
+                "source_page_url": source_page_url,
+                "download_url": sources["data"],
+                "codebook_url": sources["labels"],
+                "codebook_sha256": labels_sha,
                 "source_retrieved_at": retrieved_at,
                 "archive_sha256": archive_sha,
                 "archive_size_bytes": archive_size,
@@ -147,6 +215,8 @@ def acquire(source_release, catalog, bronze_schema):
 
     result = {
         "raw_source_directory": str(target_directory),
+        "labels_source_directory": str(labels_directory),
+        "source_page_url": source_page_url,
         "source_release": source_release,
         "source_retrieved_at": retrieved_at,
         "source_csv_sha256": csv_sha,
@@ -156,13 +226,14 @@ def acquire(source_release, catalog, bronze_schema):
         "csv_upload": csv_status,
         "metadata_upload": metadata_status,
     }
-    for key in ("raw_source_directory", "source_retrieved_at", "source_release", "source_csv_sha256"):
+    for key in ("raw_source_directory", "labels_source_directory", "source_page_url", "source_retrieved_at", "source_release", "source_csv_sha256"):
         dbutils.jobs.taskValues.set(key=key, value=result[key])
     return result
 
 
 for widget_name, default_value in (
     ("source_release", "unversioned"),
+    ("source_page_url", SOURCE_PAGE_URL),
     ("catalog", "workspace"),
     ("bronze_schema", "bronze_dev"),
 ):
@@ -173,7 +244,9 @@ for widget_name, default_value in (
 
 result = acquire(
     source_release=dbutils.widgets.get("source_release"),
+    source_page_url=dbutils.widgets.get("source_page_url"),
     catalog=dbutils.widgets.get("catalog"),
     bronze_schema=dbutils.widgets.get("bronze_schema"),
 )
 print(json.dumps(result, indent=2))
+
