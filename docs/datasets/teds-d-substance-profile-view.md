@@ -2,9 +2,8 @@
 
 `workspace.psychology_lab_dev.silver_teds_d_substance_profile` is a long-form analytical view over admission substance fields `SUB1`, `SUB2`, and `SUB3`.
 
-It returns three rows per discharge episode, one for each primary, secondary, and tertiary substance slot. Each row retains the coded value in `substance_code` and provides the codebook field in `substance_name`, using the release-matched `silver_teds_d_labels` table. `substance_variable` shows the original source field. Episode context includes year, case ID, referral source, discharge reason, length-of-stay category, service settings, demographic codes, and source provenance.
-
-The view keeps code `1` (“None”), code `-9` (“Missing/unknown/not collected/invalid”), and any NULL code as separate rows. Its label is NULL only if that code has no matching label. The view does not filter episodes, infer a specific substance for the combined “Other” category, or change the source code.
+It returns three rows per discharge episode, one for each primary, secondary, and tertiary substance slot. It starts from `silver_teds_d_labeled`, so it includes the existing readable age, sex, race, and education labels, then adds the source fields `substance_slot`, `substance_variable`, and `substance_code`, plus the release-matched `substance_name`. The substance lookup is one join keyed by release, variable, and code. The source observation columns and provenance remain available.
+The view keeps code `1` (“None”), code `-9` (“Missing/unknown/not collected/invalid”), and any NULL code as separate rows. A mapped field’s label is NULL only if that code has no matching label. The view does not filter episodes, infer a specific substance for the combined “Other” category, or change the source code.
 
 Because it has three rows per episode, count distinct `CASEID` (within the release and year) when counting episodes after grouping by substance. Count view rows when asking how often a substance occupies a particular slot.
 
