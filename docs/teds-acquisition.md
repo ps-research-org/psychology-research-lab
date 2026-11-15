@@ -1,6 +1,6 @@
 # TEDS-D source discovery
 
-`src/notebooks/teds/acquire_teds_d.py` is the first task of `ingest_teds_d`. Each run reads `source_page_url` and discovers the highest numeric version of the linked **2024 DS0001 CSV bundle** and **2024 DS0001 PDF codebook**. Versions are compared numerically, so v1_10 follows v1_9. Duplicate links are accepted; missing or ambiguous candidates fail before landing data.
+`src/notebooks/teds/acquire_teds_d.py` is the first task of `ingest_teds_d`. The dataset URL is defined only in `resources/teds/ingest_teds.job.yml` as the `source_page_url` job parameter and passed to the acquisition task. The notebook requires that value and has no URL default. Each run reads `source_page_url` and discovers the highest numeric version of the linked **2024 DS0001 CSV bundle** and **2024 DS0001 PDF codebook**. Versions are compared numerically, so v1_10 follows v1_9. Duplicate links are accepted; missing or ambiguous candidates fail before landing data.
 
 Default listing: [SAMHSA TEDS-D 2024](https://www.samhsa.gov/data/data-we-collect/teds-treatment-episode-data-set/datafiles/teds-d-2024). A directory URL works only if the server exposes an HTML file listing. HTTP cannot enumerate an unlisted storage prefix. Discovery accepts HTTPS links on www.samhsa.gov and validates redirect destinations.
 

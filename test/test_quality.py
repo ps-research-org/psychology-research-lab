@@ -28,15 +28,15 @@ class QualityTests(unittest.TestCase):
 
     def test_rules_fail_closed_on_path_threshold_and_unknown_columns(self):
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / 'src/quality/rules.json'
+            path = Path(directory) / 'config/data_quality/rules.json'
             path.parent.mkdir(parents=True)
             valid = dict(version='v1', required_columns='all', max_invalid_rows=0)
             path.write_text(json.dumps(valid))
-            self.assertEqual(load_rules(directory, 'src/quality/rules.json', ['id'])['required_columns'], ['id'])
+            self.assertEqual(load_rules(directory, 'config/data_quality/rules.json', ['id'])['required_columns'], ['id'])
             for change in [dict(max_invalid_rows=1), dict(required_columns=['missing']), dict(typo=True)]:
                 path.write_text(json.dumps(dict(valid, **change)))
-                with self.assertRaises(ValueError): load_rules(directory, 'src/quality/rules.json', ['id'])
-            for relative in ['/tmp/rules.json', 'src/quality/../rules.json', 'src/sql/rules.json']:
+                with self.assertRaises(ValueError): load_rules(directory, 'config/data_quality/rules.json', ['id'])
+            for relative in ['/tmp/rules.json', 'config/data_quality/../rules.json', 'src/sql/rules.json', 'src/quality/rules.json']:
                 with self.assertRaises(ValueError): load_rules(directory, relative, ['id'])
 
     def test_validation_version_changes_with_reference_and_rules(self):
@@ -45,3 +45,14 @@ class QualityTests(unittest.TestCase):
         self.assertEqual(original, rule_fingerprint(copy.deepcopy(rules), {'x': 'int'}, {'x': [1]}, {}))
         self.assertNotEqual(original, rule_fingerprint(rules, {'x': 'int'}, {'x': [1, 2]}, {}))
         self.assertNotEqual(original, rule_fingerprint(rules, {'x': 'bigint'}, {'x': [1]}, {}))
+
+    def test_rule_symlink_cannot_escape_configuration_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            outside = root / 'outside.json'
+            outside.write_text(json.dumps(dict(version='v1', required_columns='all', max_invalid_rows=0)))
+            rules = root / 'config/data_quality/rules.json'
+            rules.parent.mkdir(parents=True)
+            rules.symlink_to(outside)
+            with self.assertRaises(ValueError):
+                load_rules(root, 'config/data_quality/rules.json', ['id'])

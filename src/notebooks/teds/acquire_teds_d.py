@@ -13,7 +13,6 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
-SOURCE_PAGE_URL = "https://www.samhsa.gov/data/data-we-collect/teds-treatment-episode-data-set/datafiles/teds-d-2024"
 MAX_DOWNLOAD_BYTES = 2 * 1024 * 1024 * 1024
 CHUNK_SIZE = 1024 * 1024
 
@@ -34,6 +33,8 @@ def discover_sources(page_url, year="2024"):
     Use the publisher's dataset page or an actual HTML directory listing. A bare
     storage prefix without a listing cannot be enumerated over HTTP.
     """
+    if not page_url or not page_url.strip():
+        raise ValueError("source_page_url is required; configure it in the job YAML.")
     parsed = urlparse(page_url)
     if parsed.scheme != "https" or parsed.hostname != "www.samhsa.gov":
         raise ValueError("Source listing must be an HTTPS www.samhsa.gov URL.")
@@ -128,7 +129,7 @@ def existing_metadata(path):
         raise RuntimeError("Existing acquisition metadata could not be read.") from error
 
 
-def acquire(source_release, catalog, bronze_schema, source_page_url=SOURCE_PAGE_URL):
+def acquire(source_release, catalog, bronze_schema, source_page_url):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}", source_release) or source_release in {".", ".."}:
         raise ValueError("source_release may contain letters, numbers, dots, underscores, and hyphens only.")
     for identifier in (catalog, bronze_schema):
@@ -233,7 +234,7 @@ def acquire(source_release, catalog, bronze_schema, source_page_url=SOURCE_PAGE_
 
 for widget_name, default_value in (
     ("source_release", "unversioned"),
-    ("source_page_url", SOURCE_PAGE_URL),
+    ("source_page_url", ""),
     ("catalog", "workspace"),
     ("bronze_schema", "bronze_dev"),
 ):

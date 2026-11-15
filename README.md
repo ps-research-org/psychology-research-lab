@@ -2,7 +2,7 @@
 
 Reproducible data pipelines and descriptive psychology research. The first project uses SAMHSA's 2024 Treatment Episode Data Set—Discharges (TEDS-D).
 
-The Databricks job discovers the current 2024 CSV bundle and codebook, lands immutable files, loads string Bronze, validates typed Silver, and exposes Gold reporting views. Shared loaders live in `src/notebooks/helpers/`; TEDS acquisition lives in `src/notebooks/teds/`.
+The Databricks job discovers the current 2024 CSV bundle and codebook, lands immutable files, loads string Bronze, validates typed Silver, and exposes Gold reporting views. Shared loaders live in `src/notebooks/helpers/`; TEDS acquisition lives in `src/notebooks/teds/`. Dataset validation settings live in `config/data_quality/`.
 
 - [Deployment and environments](docs/deployment.md)
 - [Source discovery and acquisition](docs/teds-acquisition.md)

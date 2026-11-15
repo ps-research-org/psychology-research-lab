@@ -19,7 +19,7 @@ Bronze records SHA-256, size, counts, URL, release, and retrieval time in `bronz
 
 ## Validation
 
-Rules live in `src/quality/`; implementations are shared helpers. Invalid casts, missing identities, typed-key collisions, and unknown codes block the affected file before Silver writes. The threshold is zero invalid rows. CASEID is not a person ID; CBSA2020 has no codebook membership mapping. Published missing categories such as -9 remain unchanged and are counted separately from invalid codes.
+Rules live in `config/data_quality/`; implementations are shared helpers. Invalid casts, missing identities, typed-key collisions, and unknown codes block the affected file before Silver writes. The threshold is zero invalid rows. CASEID is not a person ID; CBSA2020 has no codebook membership mapping. Published missing categories such as -9 remain unchanged and are counted separately from invalid codes.
 
 `silver[ _dev].data_quality_runs` records counts and rule fingerprints; `quarantine_records` stores original rejected records with reasons and multiplicity. Input count equals valid plus quarantined count. A validation pass does not itself prove the later merge committed. Historical Silver is not automatically retracted when rules change.
 
