@@ -5,7 +5,7 @@ The first task in the Databricks **`ingest_teds_d`** job retrieves the public TE
 ## Source
 
 - Publisher landing page: https://www.samhsa.gov/data/data-we-collect/teds-treatment-episode-data-set/datafiles/teds-d-2024
-- Delimited public-use ZIP: https://www.samhsa.gov/data/system/files/media-puf-file/TEDS-D-2024-DS0001-bndl-data-csv_v1.zip
+- Delimited public-use ZIP: https://www.samhsa.gov/data/system/files/media-puf-file/TEDS-D-2024-DS0001-bndl-data-csv_v1_0.zip
 - The SAMHSA TEDS page lists the public-use formats. The matching 2024 distribution metadata lists the delimited ZIP as a public, unrestricted resource.
 
 The archive is downloaded fresh for each job run by [`acquire_teds_d.py`](../src/notebooks/helpers/acquire_teds_d.py). The notebook requires exactly one CSV member, checks path and size limits, and computes SHA-256 plus byte size for both the ZIP and extracted CSV. It downloads and expands the ZIP in temporary driver storage, then copies the extracted CSV to a Unity Catalog Volume. It does not alter CSV bytes.
