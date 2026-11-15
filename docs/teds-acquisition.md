@@ -14,7 +14,7 @@ The archive is downloaded fresh for each job run by [`acquire_teds_d.py`](../src
 
 1. Deploy the bundle to the intended target (`dev` or `prod`).
 2. In Databricks Jobs, open **`psychology-research-lab-ingest-teds-d`** and click **Run now**.
-3. Keep the release label `TEDS-D-2024-DS0001-v1` unless intentionally using another stable label.
+3. Keep the release label `unversioned` for the current dataset snapshot so it matches the existing Bronze/Silver records. Choose another label only when intentionally treating different source bytes as a new snapshot.
 
 The acquisition task and ingestion tasks run together in one Databricks job. The bundle target supplies the catalog and Bronze schema, so a `dev` run writes under the dev schema and a `prod` run writes under the production schema. The job's run-as identity needs outbound access to SAMHSA and write permission on the target landing Volume.
 

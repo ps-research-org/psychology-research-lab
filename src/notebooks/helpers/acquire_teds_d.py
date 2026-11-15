@@ -162,7 +162,7 @@ def acquire(source_release, catalog, bronze_schema):
 
 
 for widget_name, default_value in (
-    ("source_release", "TEDS-D-2024-DS0001-v1"),
+    ("source_release", "unversioned"),
     ("catalog", "workspace"),
     ("bronze_schema", "bronze_dev"),
 ):

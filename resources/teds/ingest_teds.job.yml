@@ -8,9 +8,9 @@ resources:
       parameters:
       - name: labels_source_directory
         default: /Volumes/${var.catalog}/${var.bronze_schema}/landing/teds/labels/2024/
-      # Stable release label shared by acquired observations and their codebook labels.
+      # Preserve the existing shared label so exact previously ingested bytes can reconcile safely.
       - name: source_release
-        default: TEDS-D-2024-DS0001-v1
+        default: unversioned
       tasks:
 
       - task_key: acquire_teds_d_source
