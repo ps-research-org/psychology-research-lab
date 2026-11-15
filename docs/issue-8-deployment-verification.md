@@ -11,26 +11,33 @@ Evidence updated: 2026-11-15 (UTC). Repository: `ps-research-org/psychology-rese
 
 **Scope of evidence:** Production *deployment* and the minimal hello smoke test passed. The production TEDS-D ingestion tasks were skipped in this workflow. These results do not prove production Volume read/write access, row-count reconciliation, or complete catalog/table permissions.
 
-## Production folder permissions: open verification
+## Environment paths and permissions: verified
 
-The 2026-11-14 production deployment at commit `d0f5df2` warned that `/Workspace/Shared/.bundle/psychology-research-lab/prod` was **writable by all workspace users**. The current `main` configuration now sets the production root under `/Workspace/Users/${workspace.current_user.userName}/.bundle/psychology-research-lab/prod`. A manual `Production bundle migration preflight` workflow was added to check the production identity and resolved path. These later configuration changes have not been validated by a recorded successful preflight or an ACL inspection, so the earlier permission finding is not yet cleared.
+The production bundle migration preflight passed on 2026-11-15 in [workflow run 43751153952](https://github.com/ps-research-org/psychology-research-lab/actions/runs/43751153952), source commit `b9baa3d1b4cb4bb8676c4c2a7667b3389b3fc9aa). It authenticated as production service principal `21097cc4-115d-4bb4-9d4b-e6ca10cbc885` and resolved the production bundle root to `/Workspace/Users/21097cc4-115d-4bb4-9d4b-e6ca10cbc885/.bundle/psychology-research-lab/prod`.
 
-Before closing issue #8:
-1. Run the `Production bundle migration preflight` workflow from `main`; verify the production identity and expected user-scoped root.
-2. Inspect the effective production bundle folder ACLs in Databricks, including inherited permissions. Confirm the dev deployer cannot write to the prod folder, production jobs, or production schema.
-3. Confirm the prod deployer has only the needed permissions for its bundle, schemas, jobs, and landing Volume. Do not grant workspace-wide `CAN_MANAGE` to hide the warning.
-4. If moving the existing bundle root is needed, assess job/state migration and validate the new path before removing or changing the old deployment state.
-5. Record sanitized identity/path/permission evidence and link the tested commit and deployment runs. Do not put OAuth secrets or raw research data in logs, documentation, or comments.
+The shared Databricks screenshot of the `prod` folder shows inherited `Can Manage` for `Admins` and `psychology-lab-prod-deployer`; no general users group or dev deployer is shown. The TEDS prod job's `Run as` is `psychology-lab-prod-deployer`, matching the preflight identity.
 
-## Operator verification checklist
+Unity Catalog grants were reviewed:
+- Both deployers have `USE CATALOG` on `workspace`.
+- Production principal has `USE SCHEMA`, `SELECT`, `MODIFY`, `CREATE TABLE`, and `CREATE FUNCTION` on `workspace.bronze` and `workspace.silver`; it has `READ VOLUME` and `WRITE VOLUME` on `workspace.bronze.landing`.
+- Dev principal has corresponding schema privileges on `workspace.bronze_dev` and `workspace.silver_dev`; it has `READ VOLUME` and `WRITE VOLUME` on `workspace.bronze_dev.landing`.
+- The grants shared show each deployer scoped to its respective bronze/silver schemas.
 
-- [ ] Run the production bundle migration preflight from `main`; save its sanitized identity and resolved-path output.
-- [ ] Inspect prod Volume paths used by TEDS-D sources; verify the production job identity can read the required files and has only the intended scope.
-- [ ] Run an authorized production ingestion smoke test against approved data, or use a bounded non-destructive test in the prod environment; capture run URL and Bronze/Silver count reconciliation. **Do not automatically replay full production ingestion solely to close this checklist.**
-- [ ] Inspect `workspace.psychology_lab_prod._ddl_deployment_history` and ensure adopted preexisting tables have the intended definitions (adoption does not compare definitions).
-- [ ] Verify effective production job `run_as`, folder ACLs, catalog/schema grants, and source Volume permissions against the corresponding dev identity.
-- [x] Reconcile the dev-tested source commit `bf9319dbbdafb4460eb069858ff66c62a2a2b8b6` with production deployment commit `d0f5df224a6012646d92ec01ca50be3b12a6bdd1`. The only diff between them is blank-line formatting in the TEDS job YAML.
-- [ ] Exercise a controlled failure and recovery in dev with synthetic/approved test data, recording audit/manifest changes, quarantined records, retry outcome, and no unintended Silver duplicates.
+This verifies the production bundle path, the visible production folder ACL, the job identity, and the reported production/dev catalog, schema, and landing Volume grants. The successful prod deployment still skipped TEDS ingestion, so no production file read or data reconciliation was exercised.
+
+## Operator follow-ups beyond the verified access checks
+
+- [ ] Run an approved, bounded production TEDS ingestion smoke test if/when production source files are intentionally staged there. Capture the run URL and row reconciliation. Do not replay full ingestion just to close this ticket.
+- [ ] Inspect the live definitions of the preexisting Bronze/Silver observation tables that the DDL deployer adopted; adoption did not compare them against the repository DDL.
+- [x] Reconcile the dev-tested source commit `bf9319dbbdafb4460eb069858ff66c62a2a2b8b6` with production deployment commit `d0f5df224a6012646d92ec01ca50be3b12a6bdd1`. Their only difference is blank-line formatting in the TEDS job YAML.
+- [x] Exercise controlled failure and recovery in dev using synthetic data. The successful [quality-check run 43747915647](https://github.com/ps-research-org/psychology-research-lab/actions/runs/43747915647) exercised invalid label mappings, quarantine without Silver writes, corrected-source recovery, and idempotent rerun behavior.
+- [x] Verify effective production job `run_as`, the visible production folder ACL, catalog/schema grants, and source Volume grants against the dev identity as recorded above.
+
+## Issue #8 acceptance status
+
+All four GitHub issue acceptance criteria are satisfied: CI covers ingestion/transformation/rerun behavior; the dev pipeline integration smoke and rerun passed; environment-specific bundle paths and the reported workspace/resource permissions were verified; and production promotion of the tested configuration plus recovery guidance are documented.
+
+Production TEDS ingestion itself was not run. The bounded production smoke test and adopted-table definition review above are operational follow-ups, not evidence that the dev tests or production deployment failed.
 
 ## Recovery procedure
 
