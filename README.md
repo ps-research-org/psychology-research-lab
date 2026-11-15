@@ -4,6 +4,8 @@ Reproducible data pipelines and descriptive psychology research. The first proje
 
 The Databricks job discovers the current 2024 CSV bundle and codebook, lands immutable files, loads string Bronze, validates typed Silver, and exposes Gold reporting views. Shared loaders live in `src/notebooks/helpers/`; TEDS acquisition lives in `src/notebooks/teds/`. Dataset validation settings live in `config/data_quality/`.
 
+Job YAML and entry notebooks use matching folders: `deployment/` for DDL application, `validation/` for smoke and synthetic checks, and `teds/` for dataset acquisition and jobs.
+
 - [Deployment and environments](docs/deployment.md)
 - [Source discovery and acquisition](docs/teds-acquisition.md)
 - [Ingestion, validation, and recovery](docs/teds-ingestion.md)

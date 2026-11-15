@@ -2,7 +2,8 @@ bundle:
   name: psychology-research-lab
 
 include:
-  - resources/*.yml
+  - resources/deployment/*.yml
+  - resources/validation/*.yml
   - resources/teds/*.yml
 
 workspace:

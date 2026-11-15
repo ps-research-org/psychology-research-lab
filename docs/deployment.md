@@ -16,6 +16,16 @@ Configure GitHub Environments `dev` and `prod` with variable `DATABRICKS_CLIENT_
 
 PRs run offline checks. Feature pushes deploy dev; main pushes deploy prod. Deployment applies DDL and smoke checks. Ingestion is manual: run `ingest_teds_d` in Jobs, or dispatch the workflow's dev ingestion option. See [acquisition](teds-acquisition.md).
 
+Operational jobs and notebooks are grouped by purpose:
+
+| Purpose | Job YAML | Notebook |
+| --- | --- | --- |
+| DDL deployment | `resources/deployment/apply_new_ddl.job.yml` | `src/notebooks/deployment/apply_new_ddl.py` |
+| Deployment smoke test | `resources/validation/hello_lab.job.yml` | `src/notebooks/validation/hello_lab.py` |
+| Synthetic quality checks | `resources/validation/quality_checks.job.yml` | `src/notebooks/validation/quality_checks.py` |
+
+Job resource keys remain `apply_new_ddl`, `hello_lab`, and `quality_checks`, so workflow commands are unchanged.
+
 ```sh
 databricks bundle validate -t dev
 databricks bundle deploy -t dev
