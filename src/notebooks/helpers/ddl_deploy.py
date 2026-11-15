@@ -285,12 +285,13 @@ def apply(spark, root, catalog, schema, commit, schemas=None):
         receipt_key = (entry["path"], entry["kind"], object_name.lower())
         previously_applied = receipt_key in applied
         changed = previously_applied and applied[receipt_key] != entry["sha256"]
-        if previously_applied and not changed:
-            result.append(dict(path=entry["path"], name=entry["name"], status="skipped_applied"))
-            continue
         full_name = f"{catalog}.{target_schema}.{entry['name']}"
         exists = (spark.catalog.functionExists(full_name) if entry["kind"] == "FUNCTION"
                   else spark.catalog.tableExists(full_name))
+        # History records prior success; it does not guarantee an object still exists.
+        if previously_applied and not changed and exists:
+            result.append(dict(path=entry["path"], name=entry["name"], status="skipped_applied"))
+            continue
         if changed and exists and entry["kind"] == "TABLE":
             status = _reconcile_table(spark, entry, full_name)
         elif changed and exists:
