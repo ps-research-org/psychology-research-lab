@@ -37,7 +37,7 @@ For every outcome, show `n` and the outcome-specific denominator by referral gro
 
 ## Candidate variable map and analysis plan
 
-The accompanying [`teds-d-variable-map.csv`](teds-d-variable-map.csv) lists the primary exposure, outcomes, candidate stratifiers/covariates, their timing, and limitations. All code meanings must be taken from the release codebook / ingested mapping tables rather than guessed from names.
+The accompanying [`teds-d-variable-map.csv`](../teds-d-variable-map.csv) lists the primary exposure, outcomes, candidate stratifiers/covariates, their timing, and limitations. All code meanings must be taken from the release codebook / ingested mapping tables rather than guessed from names.
 
 Start with unweighted counts, percentages, missingness, and cross-tabulations of referral group by `REASON` and `LOS`. Stratify or standardize descriptively by discharge service setting (`SERVICES_D`) and primary substance (`SUB1`) if cell sizes permit. Candidate adjustment variables include age category, sex, race/ethnicity, prior treatment, and admission service setting, but define a causal diagram and estimand before fitting adjusted models. These variables may be incomplete, coarsened, inconsistently reported, or measured at admission; adjustment alone will not remove selection or unmeasured confounding. Avoid overinterpreting small cells and suppress or aggregate where disclosure risk requires it.
 
