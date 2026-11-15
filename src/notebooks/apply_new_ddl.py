@@ -1,5 +1,5 @@
 # Databricks notebook source
-"""Apply only DDL paths not yet recorded in this environment."""
+"""Apply new DDL and safely reconcile changes in this environment."""
 import json
 import sys
 

@@ -1,4 +1,4 @@
-"""Create-only DDL deployment. No third-party runtime dependencies."""
+"""Deploy DDL changes safely. No third-party runtime dependencies."""
 import hashlib
 import re
 from pathlib import Path
@@ -52,6 +52,170 @@ def statements(sql):
             chars.append(sql[i]); i += 1
     if "".join(chars).strip(): parts.append("".join(chars).strip())
     return parts
+
+
+def _split_top_level(value):
+    """Split comma-separated SQL fragments outside nested types and quoted text."""
+    parts, chars = [], []
+    parens = angles = 0
+    quote = None
+    i = 0
+    while i < len(value):
+        char = value[i]
+        if quote:
+            chars.append(char)
+            if char == "\\" and i + 1 < len(value):
+                i += 1
+                chars.append(value[i])
+            elif char == quote:
+                if i + 1 < len(value) and value[i + 1] == quote:
+                    i += 1
+                    chars.append(value[i])
+                else:
+                    quote = None
+        elif char in "'\"`":
+            quote = char
+            chars.append(char)
+        elif char == "(":
+            parens += 1
+            chars.append(char)
+        elif char == ")":
+            parens -= 1
+            chars.append(char)
+        elif char == "<":
+            angles += 1
+            chars.append(char)
+        elif char == ">":
+            angles -= 1
+            chars.append(char)
+        elif char == "," and parens == 0 and angles == 0:
+            parts.append("".join(chars).strip())
+            chars = []
+        else:
+            chars.append(char)
+        i += 1
+    if quote or parens != 0 or angles != 0:
+        raise ValueError("Malformed table column definitions")
+    if "".join(chars).strip():
+        parts.append("".join(chars).strip())
+    return parts
+
+
+def _table_columns(statement):
+    """Extract ordered (name, type, SQL fragment) columns from a CREATE TABLE."""
+    match = TARGET.match(statement)
+    if not match:
+        raise ValueError("Cannot parse CREATE TABLE target")
+    start = statement.find("(", match.end())
+    if start < 0:
+        raise ValueError("CREATE TABLE has no column list")
+    depth = 0
+    quote = None
+    end = None
+    i = start
+    while i < len(statement):
+        char = statement[i]
+        if quote:
+            if char == "\\":
+                i += 1
+            elif char == quote:
+                if i + 1 < len(statement) and statement[i + 1] == quote:
+                    i += 1
+                else:
+                    quote = None
+        elif char in "'\"`":
+            quote = char
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            if depth == 0:
+                end = i
+                break
+        i += 1
+    if end is None:
+        raise ValueError("Unterminated CREATE TABLE column list")
+    columns = []
+    for fragment in _split_top_level(statement[start + 1:end]):
+        column = re.match(r"^\s*(`[^`]+`|[A-Za-z_][A-Za-z0-9_]*)\s+", fragment)
+        if not column:
+            raise ValueError(f"Unsupported table column definition: {fragment}")
+        name = column[1].strip("`")
+        pos = column.end()
+        type_start = pos
+        parens = angles = 0
+        quote = None
+        while pos < len(fragment):
+            char = fragment[pos]
+            if quote:
+                if char == quote:
+                    quote = None
+            elif char in "'\"`":
+                quote = char
+            elif char == "(":
+                parens += 1
+            elif char == ")":
+                parens -= 1
+            elif char == "<":
+                angles += 1
+            elif char == ">":
+                angles -= 1
+            elif char.isspace() and parens == 0 and angles == 0:
+                break
+            pos += 1
+        dtype = fragment[type_start:pos].strip()
+        if not dtype:
+            raise ValueError(f"Missing type for table column: {name}")
+        columns.append((name, dtype, fragment.strip()))
+    return columns
+
+
+def _describe_columns(spark, full_name):
+    rows = spark.sql(f"DESCRIBE TABLE `{full_name.replace('.', '`.`')}`").collect()
+    columns = []
+    for row in rows:
+        name = getattr(row, "col_name", row[0] if isinstance(row, (tuple, list)) else None)
+        dtype = getattr(row, "data_type", row[1] if isinstance(row, (tuple, list)) and len(row) > 1 else None)
+        if not name or name.startswith("#") or not dtype:
+            break
+        columns.append((str(name), str(dtype)))
+    return columns
+
+
+def _canonical_type(dtype):
+    return re.sub(r"\s+", "", str(dtype)).upper()
+
+
+def _reconcile_table(spark, entry, full_name):
+    desired = _table_columns(entry["sql"])
+    current = _describe_columns(spark, full_name)
+    if not current:
+        raise RuntimeError(f"Could not read the existing schema for {full_name}; refusing to alter it")
+    current_names = [name.lower() for name, _ in current]
+    desired_names = [name.lower() for name, _, _ in desired]
+    if desired_names[:len(current_names)] != current_names:
+        raise RuntimeError(
+            f"Unsafe table DDL change for {full_name}: existing columns were removed, reordered, or new columns were not appended. "
+            "Use an explicit migration for destructive or reordering changes."
+        )
+    for (actual_name, actual_type), (wanted_name, wanted_type, _) in zip(current, desired):
+        if actual_name.lower() != wanted_name.lower() or _canonical_type(actual_type) != _canonical_type(wanted_type):
+            raise RuntimeError(
+                f"Unsafe table DDL change for {full_name}.{wanted_name}: existing type/name changes require an explicit migration."
+            )
+    additions = desired[len(current_names):]
+    if additions:
+        definitions = ", ".join(column[2] for column in additions)
+        spark.sql(f"ALTER TABLE `{full_name.replace('.', '`.`')}` ADD COLUMNS ({definitions})").collect()
+        return "updated"
+    return "updated_no_schema_change"
+
+
+def _replace_statement(statement, kind):
+    return re.sub(
+        rf"^CREATE\s+{kind}\s+IF\s+NOT\s+EXISTS",
+        f"CREATE OR REPLACE {kind}", statement, count=1, flags=re.I,
+    )
 
 
 def plan(root):
@@ -108,17 +272,26 @@ def apply(spark, root, catalog, schema, commit):
     result = []
     for entry in entries:
         receipt_key = (entry["path"], entry["kind"], entry["name"].lower())
-        if receipt_key in applied:
-            status = "skipped_modified" if applied[receipt_key] != entry["sha256"] else "skipped_applied"
-            result.append(dict(path=entry["path"], name=entry["name"], status=status))
+        previously_applied = receipt_key in applied
+        changed = previously_applied and applied[receipt_key] != entry["sha256"]
+        if previously_applied and not changed:
+            result.append(dict(path=entry["path"], name=entry["name"], status="skipped_applied"))
             continue
         full_name = f"{catalog}.{schema}.{entry['name']}"
         exists = (spark.catalog.functionExists(full_name) if entry["kind"] == "FUNCTION"
                   else spark.catalog.tableExists(full_name))
-        if not exists:
+        if changed and exists and entry["kind"] == "TABLE":
+            status = _reconcile_table(spark, entry, full_name)
+        elif changed and exists:
+            statement = _replace_statement(entry["sql"], entry["kind"])
+            spark.sql(statement, args={"catalog": catalog, "schema": schema}).collect()
+            status = "replaced"
+        elif not exists:
             spark.sql(entry["sql"], args={"catalog": catalog, "schema": schema}).collect()
+            status = "created" if not previously_applied else "recreated_missing"
+        else:
+            status = "adopted_existing"
         # If creation succeeded but history failed on an earlier run, adopt on retry.
-        status = "adopted_existing" if exists else "created"
         spark.sql(f"""INSERT INTO {history} VALUES
             (:path, :checksum, :kind, :name, :commit, :status, current_timestamp())""",
             args={"path":entry["path"], "checksum":entry["sha256"], "kind":entry["kind"],

@@ -91,7 +91,8 @@ class PlanTests(unittest.TestCase):
             self.write(root,"view","b",ddl("VIEW"))
             with self.assertRaisesRegex(ValueError,"Duplicate"): plan(root)
 
-    def test_applied_modified_skipped_and_existing_adopted(self):
+    def test_applied_modified_reconciled_and_existing_adopted(self):
+        from types import SimpleNamespace
         class Result:
             def __init__(self,rows=()): self.rows=rows
             def collect(self): return self.rows
@@ -101,25 +102,30 @@ class PlanTests(unittest.TestCase):
             object_kind="TABLE"
             object_name="old"
         class Catalog:
-            def tableExists(self,name): return name.endswith(".existing")
+            def tableExists(self,name): return name.endswith((".old", ".existing"))
             def functionExists(self,name): return False
         class Spark:
             catalog=Catalog()
             def __init__(self): self.calls=[]
             def sql(self,sql,args=None):
                 self.calls.append((sql,args))
+                if sql.startswith("DESCRIBE TABLE"):
+                    return Result([SimpleNamespace(col_name="value", data_type="INT")])
                 return Result([Row()] if sql.startswith("SELECT file_path") else [])
         with tempfile.TemporaryDirectory() as root:
-            self.write(root,"table","old",ddl("TABLE","old"))
+            self.write(root,"table","old",ddl("TABLE","old").replace("value INT", "value INT, added STRING"))
             self.write(root,"table","existing",ddl("TABLE","existing"))
             self.write(root,"table","new",ddl("TABLE","new"))
             spark=Spark()
             results=apply(spark,root,"workspace","psychology_lab_dev","abc")
             self.assertTrue(any(sql.startswith("DESCRIBE SCHEMA") for sql,args in spark.calls))
             self.assertFalse(any(sql.startswith("CREATE SCHEMA") for sql,args in spark.calls))
-            self.assertEqual({r["status"] for r in results},{"skipped_modified","adopted_existing","created"})
+            self.assertEqual({r["status"] for r in results},{"updated","adopted_existing","created"})
             created=[sql for sql,args in spark.calls if sql.startswith("CREATE TABLE IF NOT EXISTS IDENTIFIER")]
             self.assertEqual(len(created),1)
             self.assertIn("'.new'",created[0])
+            alterations=[sql for sql,args in spark.calls if sql.startswith("ALTER TABLE")]
+            self.assertEqual(len(alterations),1)
+            self.assertIn("added STRING",alterations[0])
 
 if __name__ == "__main__": unittest.main()
