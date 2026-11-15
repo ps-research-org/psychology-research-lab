@@ -3,7 +3,7 @@
 Production: `workspace.bronze.<table>`, `workspace.silver.<table>`, and
 `workspace.gold.<view>`. Dev: `workspace.bronze_dev`, `workspace.silver_dev`, and
 `workspace.gold_dev`. Layer prefixes are removed from table names.
-See [migration and one-time setup](docs/medallion-migration.md) before deployment.
+See [reset, recreation, and one-time setup](docs/medallion-migration.md) before deployment.
 
 # Psychology Research Lab
 
