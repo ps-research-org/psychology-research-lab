@@ -2,9 +2,10 @@
 
 `workspace.gold.teds_d_readable` (prod) and
 `workspace.gold_dev.teds_d_readable` (dev) expose one row per discharge episode.
-Categorical columns keep their original names but contain codebook label strings
-instead of numeric codes. This covers demographics, admission/discharge substances,
-referral sources, treatment settings, outcomes, flags, and other coded fields.
+Retained categorical columns keep their original names but contain codebook label
+strings instead of numeric codes. This covers demographics, referral sources,
+treatment settings, outcomes, and other coded fields. Substance names are combined
+in one `substances_used` display column.
 
 `CASEID` remains the numeric record identifier and `DISYR` remains the numeric
 discharge year. All five provenance columns are retained. `CBSA2020` is omitted
@@ -13,10 +14,18 @@ Silver and the other views. The new view does not expose the redundant
 `age_label`, `sex_label`, `race_label`, or `educ_label` columns: `AGE`, `SEX`,
 `RACE`, and `EDUC` themselves now hold those labels.
 
-Admission substances are `SUB1`, `SUB2`, `SUB3`; discharge substances are
-`SUB1_D`, `SUB2_D`, `SUB3_D`, all containing names. There are no three-slot
-expanded rows in this view. Use the existing substance-profile view for long-form
-reporting by slot.
+`substances_used` is a comma-separated list of distinct substance labels from
+`SUB1`, `SUB2`, `SUB3`, `SUB1_D`, `SUB2_D`, and `SUB3_D`, in that order. For example:
+`Alcohol, Marijuana/hashish`. A substance reported at both admission and discharge
+appears once. This display list does not distinguish admission from discharge or
+primary from secondary/tertiary use.
+
+Code 1 (None), -9 (missing), null codes, and unmapped labels are omitted. If no
+known substance remains, the list is NULL; that does not establish that the person
+used no substances. The six SUB columns, individual *FLG substance flags,
+slot-specific ROUTE/FREQ/FRSTUSE columns, METHUSE, IDU, and ALCDRUG are omitted from
+this simplified view. Self-help attendance frequency remains. All source fields
+remain available in Silver and the detailed views.
 
 The view reads typed Silver observations and a single grouped label lookup joined
 by `_source_release`. It does not depend on the four-field labeled view or expand
@@ -30,7 +39,7 @@ Run `apply_new_ddl` after deployment to create the view. Existing data does not
 need to be ingested again, and existing views are unchanged.
 
 ```sql
-SELECT CASEID, DISYR, AGE, SEX, RACE, EDUC, SUB1, SUB2, SUB3, REASON
+SELECT CASEID, DISYR, AGE, SEX, RACE, EDUC, substances_used, REASON
 FROM workspace.gold_dev.teds_d_readable
 LIMIT 25;
 
