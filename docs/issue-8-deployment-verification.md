@@ -53,6 +53,14 @@ The workflow is **not** a single transaction across Bronze, label Silver, and ob
 4. **Reconcile.** Compare source/manifest/quality counts with Bronze/Silver for the affected file and release, check reference mappings, review quarantine and audit history, and confirm no duplicate Silver inserts. Keep historical failure evidence. For a recovered production failure, link both the failed and successful runs in the incident record.
 5. **Rollback decision.** Reverting source code and redeploying does *not* automatically roll back data or CREATE-only DDL. Assess manual data repair, table versions, and schema compatibility explicitly; do not delete tables or original files as a reflex.
 
-## Exit criteria for issue #8
+## Issue #8 acceptance status
 
-CI tests and dev rerun behavior are evidenced, production bundle deployment/hello smoke succeeded, and the dev-tested pipeline configuration matches the production deployment apart from blank-line formatting. Keep #8 open until the production identity/path preflight and effective ACLs are verified, production Volume/identity grants are evidenced, and a controlled failure/recovery exercise is completed and documented. Optional AI notebook availability remains outside this verification.
+All four acceptance criteria have evidence:
+- CI covers ingestion, transformation, and rerun behavior.
+- The four-task TEDS-D dev integration and rerun passed.
+- Environment-specific bundle paths, production folder ACL, job identity, catalog/schema grants, and dev/prod landing Volume grants were verified.
+- The production deployment promoted the dev-tested functional configuration, and the recovery procedure is documented and exercised by the synthetic quality-check run.
+
+The runbook update is in [PR #24](https://github.com/ps-research-org/psychology-research-lab/pull/24). Merge the documentation PR before closing issue #8 so the verified evidence is on `main`.
+
+The production TEDS-D ingestion itself was skipped. A bounded production data smoke test (when production source files are intentionally staged) and review of the adopted preexisting observation-table definitions remain operational follow-ups; no full production replay should be run solely to close this ticket. Optional AI notebook availability remains outside this verification.
